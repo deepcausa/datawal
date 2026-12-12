@@ -65,7 +65,8 @@ and requires a `WIRE_VERSION` bump + an entry in `CHANGELOG.md` and
    Track via `rust-version` in `Cargo.toml` and the CI matrix.
 6. **Public surface is the re-exports in `lib.rs`:**
    `RecordLog`, `Record`, `RecordIter`, `RecordRef`, `RecoveryReport`,
-   `DataWal`, `CompactionStats`, `RecordLogReader`, plus the public
+   `DataWal`, `CompactionStats`, `RecordLogReader`, `RecordLogOptions`,
+   plus the public
    `format`, `lock`, and `segment` modules (`format::{RecordType,
    MAX_KEY_LEN, MAX_PAYLOAD_LEN, WIRE_VERSION}` among them). Adding to
    it is a minor-version event.

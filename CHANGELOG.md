@@ -6,7 +6,41 @@ and the crate uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 `datawal` is in the `0.y.z` line. While the wire format is frozen at
 `WIRE_VERSION = 1`, public Rust API additions and small breaking
-changes may still occur within `0.1.x` until `0.2.0`.
+changes may still occur within `0.2.x` until `0.3.0`.
+
+## [0.2.0] — 2026-12-12
+
+Additive-only release: no signatures changed, no wire-format change
+(`WIRE_VERSION = 1` untouched), corpus fixtures untouched. Cut as a
+minor (0.1 → 0.2) because public-surface additions are a
+minor-version event per this repository's contract; consumers pinned
+to `^0.1` opt in deliberately.
+
+### Added
+
+- **Auto-rotation by byte threshold** (issue #33):
+  `RecordLogOptions { rotate_after_bytes: Option<u64> }` plus
+  `RecordLog::open_with(dir, options)` and `DataWal::open_with(dir,
+  options)`. The threshold is checked after each successful append
+  (strictly greater); records never span segments; a failed
+  auto-rotation poisons the writer while the triggering record stays
+  recoverable. `open()` is unchanged and delegates with defaults.
+- **Ordinal inspection** (issue #34): `RecordLog::record_count()`
+  (physical count as of the last full scan — a documented limit) and
+  `RecordLog::nth(index)` (zero-based positional access, O(index),
+  CRC-validated traversal).
+- **CLI** (issue #34): `datawal stats <dir>` (record count, segment
+  count, recovery summary), `datawal nth <dir> <N>`, and
+  `scan --offset <N>` pagination.
+- **Wire-format compatibility contract** (issue #37): binding
+  decisions 18–21 in `docs/canon.md` — a release must open WALs
+  written by any prior release of the same `WIRE_VERSION`;
+  unsupported versions fail loudly naming the version found; a
+  `WIRE_VERSION` bump requires a documented migration path; corpus
+  fixtures are append-only across releases. Enforced by
+  `tests/backward_compat.rs` (every fixture reopened via
+  `RecordLog::open` and `DataWal::open`) and by
+  `gen_corpus --stamp <X.Y.Z>` for per-release fixture sets.
 
 ## [0.1.6] — 2026-12-12
 
@@ -217,6 +251,7 @@ or `rust-version >= 1.85`, both unparseable on the MSRV row).
 - Public re-exports: `RecordLog`, `Record`, `RecordRef`,
   `RecoveryReport`, `DataWal`, `CompactionStats`.
 
+[0.2.0]: https://github.com/deepcausa/datawal/releases/tag/v0.2.0
 [0.1.6]: https://github.com/deepcausa/datawal/releases/tag/v0.1.6
 [0.1.5]: https://github.com/deepcausa/datawal/releases/tag/v0.1.5
 [0.1.4]: https://github.com/deepcausa/datawal/releases/tag/v0.1.4

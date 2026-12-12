@@ -1,11 +1,11 @@
 # datawal-cli
 
 Command-line companion for [`datawal`](https://crates.io/crates/datawal)
-stores. Ships a single binary named `datawal` with eight subcommands
+stores. Ships a single binary named `datawal` with ten subcommands
 in two groups:
 
-- **Inspection** (read-only): `scan`, `get`, `report`, `verify`,
-  `dump`, `check`. Never touch the source store.
+- **Inspection** (read-only): `scan`, `nth`, `stats`, `get`,
+  `report`, `verify`, `dump`, `check`. Never touch the source store.
 - **Source-untouched mutations**: `export`, `compact`. Produce a new
   artefact at a caller-supplied output path; the source store on disk
   is never modified.
@@ -40,13 +40,39 @@ code 1.
 ```bash
 datawal scan ./my-store
 datawal scan ./my-store --limit 100
+datawal scan ./my-store --offset 200 --limit 100   # pagination window
 datawal scan ./my-store --from-segment 3 --from-offset 0
 datawal --json scan ./my-store > records.ndjson
 ```
 
 Walks every segment via `RecordLog::scan_iter`, the record-level lazy
 iterator (segment-buffered, not zero-copy). Does not materialise the
-whole log in memory.
+whole log in memory. `--offset` (default 0) skips the first N records
+that pass the segment filters, before `--limit` applies.
+
+### `nth` — fetch one record by position
+
+```bash
+datawal nth ./my-store 30
+datawal --json nth ./my-store 30
+```
+
+Zero-based positional access: prints exactly the record `scan` would
+list at that position (`RecordLog::nth`, O(index) CRC-validated
+traversal). Out-of-range exits with code 2, mirroring `get`'s miss;
+mid-stream corruption exits with code 3, mirroring `scan`.
+
+### `stats` — one-glance store summary
+
+```bash
+datawal stats ./my-store
+datawal --json stats ./my-store
+```
+
+Prints the record count (`RecordLog::record_count`), the segment
+count, and the recovery summary (records replayed, tail truncation).
+A truncated tail is flagged via exit code 2, consistent with
+`report`/`verify`/`check`.
 
 ### `get` — fetch the current value for a key
 
