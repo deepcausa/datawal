@@ -3,7 +3,7 @@
 //! Subcommands fall into two groups:
 //!
 //! - **Inspection** (read-only): `scan`, `get`, `report`, `verify`, `dump`,
-//!   `check`. They never write to the source store.
+//!   `check`, `stats`, `nth`. They never write to the source store.
 //! - **Source-untouched mutations**: `export`, `compact`. They produce a new
 //!   artefact at a caller-supplied output path; the source store on disk is
 //!   never modified.
@@ -23,7 +23,7 @@ use crate::bytes_render::BytesMode;
 #[command(
     name = "datawal",
     version,
-    about = "Inspect datawal stores and produce derived artefacts (scan, get, report, verify, dump, check, export, compact).",
+    about = "Inspect datawal stores and produce derived artefacts (scan, get, report, verify, dump, check, stats, nth, export, compact).",
     long_about = None,
 )]
 pub struct Cli {
@@ -66,12 +66,30 @@ pub enum Command {
     /// truncation bytes and any unsupported-version frames.
     Report(StoreArg),
 
+    /// Print physical record count, segment count and the recovery
+    /// summary for the store.
+    ///
+    /// `record_count` reflects the recovery scan performed at open
+    /// (appends on a live writer are not included unless the store was
+    /// scanned since). Exits with code 2 when the last segment has a
+    /// truncated tail.
+    Stats(StoreArg),
+
     /// Re-verify CRC32C on every frame in every segment.
     ///
     /// Exits with code 3 on the first CRC failure encountered in a
     /// sealed segment. A truncated active-segment tail is reported
     /// (exit code 2) but not treated as a hard error.
     Verify(StoreArg),
+
+    /// Print the record at zero-based position N, in `scan`'s record
+    /// format.
+    ///
+    /// Positions follow `scan_iter` order (segment order, then append
+    /// order within a segment). Exits with code 2 when `INDEX` is at or
+    /// beyond the record count; code 3 on a mid-stream decode/CRC
+    /// failure.
+    Nth(NthArgs),
 
     /// Print raw frame headers (no payload bytes) for debugging.
     ///
@@ -155,6 +173,14 @@ pub struct ScanArgs {
     #[arg(long, requires = "from_segment")]
     pub from_offset: Option<u64>,
 
+    /// Skip the first N records of the scan stream.
+    ///
+    /// Applied after `--from-segment` / `--from-offset` filtering and
+    /// before `--limit`, so `--offset N --limit M` pages over the
+    /// filtered stream.
+    #[arg(long, default_value_t = 0)]
+    pub offset: u64,
+
     /// How to render bytes in human form. JSON output is unaffected.
     #[arg(long, value_enum, default_value_t = BytesModeArg::Auto)]
     pub bytes: BytesModeArg,
@@ -227,4 +253,13 @@ pub struct CompactArgs {
     /// exist or be an empty directory; `DataWal::compact_to` refuses
     /// to write into a non-empty target.
     pub target: PathBuf,
+}
+
+#[derive(Debug, clap::Args)]
+pub struct NthArgs {
+    /// Path to the datawal store directory.
+    pub store: PathBuf,
+
+    /// Zero-based position of the record to print.
+    pub index: u64,
 }

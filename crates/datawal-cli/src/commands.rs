@@ -2,8 +2,8 @@
 //!
 //! Subcommands fall into two groups:
 //!
-//! - **Inspection** (`scan`, `get`, `report`, `verify`, `dump`,
-//!   `check`): never write to the source store.
+//! - **Inspection** (`scan`, `get`, `report`, `verify`, `dump`, `stats`,
+//!   `nth`, `check`): never write to the source store.
 //! - **Source-untouched mutations** (`export`, `compact`): write a new
 //!   artefact at a caller-supplied output path; the source store on
 //!   disk is never modified.
@@ -23,10 +23,12 @@ use datawal::{DataWal, Record, RecordLog};
 use crate::bytes_render::{
     render_for_human, render_value_for_get, BytesMode, DEFAULT_TRUNCATE_BYTES,
 };
-use crate::cli::{Cli, Command, CompactArgs, DumpArgs, ExportArgs, GetArgs, ScanArgs, StoreArg};
+use crate::cli::{
+    Cli, Command, CompactArgs, DumpArgs, ExportArgs, GetArgs, NthArgs, ScanArgs, StoreArg,
+};
 use crate::output::{
-    CheckObj, CompactObj, ExportObj, FrameLine, RecordLine, ReportObj, ValueHit, ValueMiss,
-    VerifyObj, SCHEMA,
+    CheckObj, CompactObj, ExportObj, FrameLine, NthMiss, RecordLine, ReportObj, StatsObj, ValueHit,
+    ValueMiss, VerifyObj, SCHEMA,
 };
 
 /// Exit codes:
@@ -35,7 +37,7 @@ use crate::output::{
 ///   (handled in `main`; also returned in-band when `export` /
 ///   `compact` would clobber an existing artefact)
 /// - 2 recoverable storage state observed (truncated tail, missing
-///   key on `get`)
+///   key on `get`, out-of-range index on `nth`)
 /// - 3 hard storage error (CRC failure in a sealed segment, or a
 ///   per-record `get` failure during `check`)
 pub fn dispatch(cli: Cli) -> Result<ExitCode> {
@@ -44,7 +46,9 @@ pub fn dispatch(cli: Cli) -> Result<ExitCode> {
         Command::Scan(args) => cmd_scan(args, json),
         Command::Get(args) => cmd_get(args, json),
         Command::Report(args) => cmd_report(args, json),
+        Command::Stats(args) => cmd_stats(args, json),
         Command::Verify(args) => cmd_verify(args, json),
+        Command::Nth(args) => cmd_nth(args, json),
         Command::Dump(args) => cmd_dump(args, json),
         Command::Export(args) => cmd_export(args, json),
         Command::Compact(args) => cmd_compact(args, json),
@@ -70,10 +74,15 @@ fn cmd_scan(args: ScanArgs, json: bool) -> Result<ExitCode> {
 
     let from_seg = args.from_segment;
     let from_off = args.from_offset.unwrap_or(0);
+    let offset = args.offset;
     let limit = args.limit;
     let mode: BytesMode = args.bytes.into();
     let truncate = truncate_for(args.no_truncate);
 
+    // Records that passed the `--from-segment` window: the first
+    // `offset` of them are skipped by `--offset`, and `--limit` bounds
+    // how many of the rest are printed.
+    let mut skipped: u64 = 0;
     let mut emitted: u64 = 0;
     {
         let iter = log.scan_iter()?;
@@ -93,6 +102,11 @@ fn cmd_scan(args: ScanArgs, json: bool) -> Result<ExitCode> {
                 if rec.segment == seg && rec.offset < from_off {
                     continue;
                 }
+            }
+
+            if skipped < offset {
+                skipped += 1;
+                continue;
             }
 
             if json {
@@ -248,6 +262,37 @@ fn cmd_report(args: StoreArg, json: bool) -> Result<ExitCode> {
 }
 
 // -----------------------------------------------------------------
+// stats
+// -----------------------------------------------------------------
+
+fn cmd_stats(args: StoreArg, json: bool) -> Result<ExitCode> {
+    let log = RecordLog::open(&args.store)
+        .with_context(|| format!("open record log {}", args.store.display()))?;
+
+    let record_count = log.record_count().context("record count")?;
+    let r = log.recovery_report()?;
+
+    let obj = StatsObj::new(record_count, &r);
+    if json {
+        println!("{}", serde_json::to_string(&obj)?);
+    } else {
+        println!("schema:              {}", obj.schema);
+        println!("kind:                {}", obj.kind);
+        println!("record_count:        {}", obj.record_count);
+        println!("segment_count:       {}", obj.segment_count);
+        println!("records_replayed:    {}", obj.records_replayed);
+        println!("tail_truncated:      {}", obj.tail_truncated);
+        println!("tail_bytes_discarded:{}", obj.tail_bytes_discarded);
+    }
+
+    if r.tail_truncated > 0 {
+        Ok(ExitCode::from(2))
+    } else {
+        Ok(ExitCode::SUCCESS)
+    }
+}
+
+// -----------------------------------------------------------------
 // verify
 // -----------------------------------------------------------------
 
@@ -306,6 +351,48 @@ fn cmd_verify(args: StoreArg, json: bool) -> Result<ExitCode> {
         Ok(ExitCode::from(2))
     } else {
         Ok(ExitCode::SUCCESS)
+    }
+}
+
+// -----------------------------------------------------------------
+// nth
+// -----------------------------------------------------------------
+
+fn cmd_nth(args: NthArgs, json: bool) -> Result<ExitCode> {
+    let log = RecordLog::open(&args.store)
+        .with_context(|| format!("open record log {}", args.store.display()))?;
+
+    match log.nth(args.index) {
+        Ok(Some(rec)) => {
+            if json {
+                let line = RecordLine::from_record(&rec);
+                println!("{}", serde_json::to_string(&line)?);
+            } else {
+                // `scan`'s per-record human format, with scan's default
+                // byte rendering (auto-detect, 64-byte truncation).
+                print_record_human(&rec, BytesMode::Auto, Some(DEFAULT_TRUNCATE_BYTES));
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Ok(None) => {
+            if json {
+                let line = NthMiss::new(args.index);
+                println!("{}", serde_json::to_string(&line)?);
+            } else {
+                eprintln!(
+                    "datawal: nth: record index {} out of range (record count: {})",
+                    args.index,
+                    log.record_count()?
+                );
+            }
+            Ok(ExitCode::from(2))
+        }
+        Err(e) => {
+            // Same contract as `scan` / `verify`: a mid-stream decode
+            // or CRC failure is a hard storage error.
+            eprintln!("datawal: nth: mid-stream error: {:#}", e);
+            Ok(ExitCode::from(3))
+        }
     }
 }
 

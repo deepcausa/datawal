@@ -109,6 +109,37 @@ impl<'a> ReportObj<'a> {
     }
 }
 
+/// Result of the `stats` subcommand: physical record count plus the
+/// recovery summary.
+///
+/// `record_count` is `RecordLog::record_count` as of the recovery scan
+/// at open; `segment_count` is the number of segment files that scan
+/// inspected. The remaining fields mirror `RecoveryReport`.
+#[derive(Debug, Serialize)]
+pub struct StatsObj<'a> {
+    pub schema: &'a str,
+    pub kind: &'a str,
+    pub record_count: u64,
+    pub segment_count: u32,
+    pub records_replayed: u64,
+    pub tail_truncated: u32,
+    pub tail_bytes_discarded: u64,
+}
+
+impl<'a> StatsObj<'a> {
+    pub fn new(record_count: u64, r: &RecoveryReport) -> Self {
+        Self {
+            schema: SCHEMA,
+            kind: "stats",
+            record_count,
+            segment_count: r.files_scanned,
+            records_replayed: r.records_replayed,
+            tail_truncated: r.tail_truncated,
+            tail_bytes_discarded: r.tail_bytes_discarded,
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct VerifyObj<'a> {
     pub schema: &'a str,
@@ -155,6 +186,25 @@ impl<'a> ValueMiss<'a> {
             schema: SCHEMA,
             kind: "miss",
             key_base64: B64.encode(key),
+        }
+    }
+}
+
+/// Result of the `nth` subcommand when `INDEX` is at or beyond the
+/// record count: no record exists at that position.
+#[derive(Debug, Serialize)]
+pub struct NthMiss<'a> {
+    pub schema: &'a str,
+    pub kind: &'a str,
+    pub index: u64,
+}
+
+impl<'a> NthMiss<'a> {
+    pub fn new(index: u64) -> Self {
+        Self {
+            schema: SCHEMA,
+            kind: "nth_miss",
+            index,
         }
     }
 }
