@@ -54,11 +54,12 @@ and requires a `WIRE_VERSION` bump + an entry in `CHANGELOG.md` and
    in-place mutation of segments. `Compaction.tla` is the reference.
 5. **MSRV is Rust 1.75.0.** Bumping it is a minor-version event.
    Track via `rust-version` in `Cargo.toml` and the CI matrix.
-6. **Public surface is the six re-exports in `lib.rs`:**
-   `RecordLog`, `Record`, `RecordRef`, `RecoveryReport`, `DataWal`,
-   `CompactionStats`, plus the `format::{RecordType, MAX_KEY_LEN,
-   MAX_PAYLOAD_LEN, WIRE_VERSION}` constants. Adding to it is a
-   minor-version event.
+6. **Public surface is the re-exports in `lib.rs`:**
+   `RecordLog`, `Record`, `RecordIter`, `RecordRef`, `RecoveryReport`,
+   `DataWal`, `CompactionStats`, `RecordLogReader`, plus the public
+   `format`, `lock`, and `segment` modules (`format::{RecordType,
+   MAX_KEY_LEN, MAX_PAYLOAD_LEN, WIRE_VERSION}` among them). Adding to
+   it is a minor-version event.
 
 ## What "honest" looks like here
 
@@ -90,14 +91,14 @@ Things that trip newcomers regardless of how good the rustdoc is:
 4. **JSONL export is one record per line, base64-encoded payload.**
    It is intended for inspection and external migration, not for
    round-tripping; there is no `import_jsonl`.
-5. **There is no MANIFEST file in v0.1-pre.** Segments are discovered
+5. **There is no MANIFEST file in the 0.1 line.** Segments are discovered
    by globbing `[0-9]{8}\.dwal`. Adding a MANIFEST is a v0.2 concern
    tracked in `docs/roadmap.md`.
 
 ## Layout
 
 ```
-Cargo.toml                       # workspace root (single crate today)
+Cargo.toml                       # workspace root (datawal-core + datawal-cli)
 crates/datawal-core/
   Cargo.toml                     # name = "datawal" (the published name)
   README.md                      # symlink -> ../../README.md
@@ -108,30 +109,51 @@ crates/datawal-core/
     record_log.rs                # multi-segment log + recovery
     datawal.rs                   # KV projection + compact + export
     lock.rs                      # cooperative single-writer lock
+    fd_pool.rs                   # bounded LRU of read-only segment fds (get fast-path)
+    record_log_reader.rs         # snapshot-at-open reader (no writer lock)
   tests/
     record_log.rs                # RecordLog integration tests
     datawal.rs                   # DataWal integration tests
     integration.rs               # cross-cutting scenarios
+    crash_injection.rs           # SIGKILL crash-injection suite
+    disk_full.rs                 # ENOSPC / I/O-error poisoning
+    keydir_by_offset.rs          # keydir offset + CRC revalidation
+    multi_process_lock.rs        # cross-process writer lock
+    poison_writer.rs             # poisoned-handle contract
+    proptest_recovery.rs         # proptest invariants
+    reader_api.rs                # RecordLogReader snapshot semantics
     corpus_fixtures.rs           # asserts CRC/format on canned bytes
     corpus/                      # 6 canned wire-format fixtures
+    fixtures/soak/               # soak workloads (excluded from the published crate)
   examples/
     record_log_demo.rs
     datawal_kv_demo.rs
     tail_recovery_demo.rs
     gen_corpus.rs                # regenerates corpus fixtures
-formal/                          # 3 TLA+ models + .cfg + reports
+    soak.rs / gen_soak_fixtures.rs  # long-run soak driver + workload generator
+    power_loss_workload.rs / power_loss_validate.rs  # dm-flakey harness pair
+  benches/                       # criterion: record_log, datawal_kv, compaction, recovery
+crates/datawal-cli/              # read-only `datawal` inspection binary
+formal/                          # 4 TLA+ models + .cfg (no reports/ — see .gitignore)
   RecordLog.tla                  # valid-prefix recovery
   KeydirProjection.tla           # KV projection correctness
   Compaction.tla                 # snapshot-style compaction
+  ReadWhileWrite.tla             # snapshot-at-open reader vs live writer
   README.md
 docs/                            # public design notes
   canon.md
   technical-decisions.md
   roadmap.md
   related-work.md
-.github/workflows/ci.yml         # rust matrix + dry-run + formal + corpus + release
+  benchmarks.md + benchmarks/    # methodology + reference runs
+  power-loss-testing.md / power-loss-results.md
+  soak.md
+fuzz/                            # cargo-fuzz crate (outside workspace, nightly-only)
+scripts/                         # dm-flakey power-loss drivers, soak runner
+justfile                         # fmt/check/test/bench/formal/fuzz/corpus/cli recipes
+.github/workflows/ci.yml         # rust matrix + fuzz build + dry-run + formal + corpus + release
 LICENSE LICENSE-MIT LICENSE-APACHE
-README.md AGENTS.md
+README.md AGENTS.md CHANGELOG.md
 ```
 
 There is also a **private** companion directory at `dev/` (gitignored)

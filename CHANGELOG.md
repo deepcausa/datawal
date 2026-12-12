@@ -8,6 +8,53 @@ and the crate uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 `WIRE_VERSION = 1`, public Rust API additions and small breaking
 changes may still occur within `0.1.x` until `0.2.0`.
 
+## [0.1.6] — 2026-12-12
+
+Documentation, tooling, and packaging consistency pass. No public Rust
+API change; wire format (`WIRE_VERSION = 1`) unchanged; corpus fixtures
+unchanged.
+
+### Fixed
+
+- README links to `docs/`, `formal/`, `fuzz/`, the corpus README, and
+  the license files are now absolute GitHub URLs. As relative links
+  they resolved to 404 on crates.io and docs.rs, where those paths do
+  not exist (they are not part of the published package).
+- `docs/technical-decisions.md` TD-006 misstated the frame layout as a
+  "28-byte header"; the header is 24 bytes and the 28 bytes are the
+  header + CRC trailer combined, as specified in `docs/canon.md` §5.
+
+### Changed
+
+- The stale "v0.1-pre" label (the pre-alpha codename) was replaced with
+  "v0.1" / "the 0.1 line" across the crate description, rustdoc, design
+  docs, and test doc comments. Historical mentions in `docs/roadmap.md`
+  are intentionally preserved.
+- The crates.io description no longer self-references "Core record
+  store for datawal" and no longer says "v0.1-pre".
+- The README layout tree is now directory-level only. The previous
+  per-file tree had drifted (missing `fd_pool.rs`, `record_log_reader.rs`,
+  the `datawal-cli` crate, `benches/`, `fuzz/`, `scripts/`, and most of
+  the test suite; it also listed a `formal/reports/` directory that no
+  longer exists). A coarse tree does not rot as files are added.
+- The `tests/fixtures/` soak workloads (~2.2 MB) are excluded from the
+  published crate. They are dev-only inputs for `cargo run --example
+  soak` from a repository checkout; the published package previously
+  carried them, dominating its size. The wire-format corpus (~20 KB)
+  remains in the package.
+
+### Added
+
+- The published crate now ships the `LICENSE-MIT` / `LICENSE-APACHE`
+  texts (symlinked into the package root); previously they existed only
+  in the repository, not in the distributed `.crate`.
+- `#![warn(missing_docs)]` is enforced; every public item is documented
+  and the primary APIs carry runnable doctests.
+- CI and `just test` now run doctests explicitly (`cargo test --doc`).
+  `cargo test --all-targets` alone skips them.
+- `just formal` now model-checks all four TLA+ models —
+  `ReadWhileWrite` was missing from the recipe (CI already ran it).
+
 ## [0.1.5] — 2026-05-21
 
 `0.1.5` is a docs-and-testing release. It adds a Linux device-mapper
@@ -170,6 +217,8 @@ or `rust-version >= 1.85`, both unparseable on the MSRV row).
 - Public re-exports: `RecordLog`, `Record`, `RecordRef`,
   `RecoveryReport`, `DataWal`, `CompactionStats`.
 
+[0.1.6]: https://github.com/deepcausa/datawal/releases/tag/v0.1.6
+[0.1.5]: https://github.com/deepcausa/datawal/releases/tag/v0.1.5
 [0.1.4]: https://github.com/deepcausa/datawal/releases/tag/v0.1.4
 [0.1.0-alpha.1]: https://github.com/deepcausa/datawal/releases/tag/v0.1.0-alpha.1
 [0.1.0-alpha]: https://github.com/deepcausa/datawal/releases/tag/v0.1.0-alpha

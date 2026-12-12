@@ -77,6 +77,24 @@ impl DataWal {
     /// Open (or create) a `DataWal` rooted at `dir`. Rebuilds the keydir
     /// by scanning the underlying record log lazily; payloads are not
     /// materialised in memory.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use datawal::DataWal;
+    ///
+    /// let tmp = tempfile::tempdir()?;
+    /// {
+    ///     let mut db = DataWal::open(tmp.path())?;
+    ///     db.put(b"key", b"value")?;
+    ///     db.fsync()?;
+    /// }
+    /// // Reopening replays the log and rebuilds the keydir: the put made
+    /// // through the first handle is visible to the second.
+    /// let mut db = DataWal::open(tmp.path())?;
+    /// assert_eq!(db.get(b"key")?, Some(b"value".to_vec()));
+    /// # Ok::<(), anyhow::Error>(())
+    /// ```
     pub fn open(dir: &Path) -> Result<Self> {
         let log = RecordLog::open(dir)?;
         let map = rebuild_keydir_lazy(&log)?;
@@ -122,6 +140,20 @@ impl DataWal {
     ///
     /// Returns `Err` if the on-disk frame is structurally invalid, the
     /// CRC does not match, or the segment file cannot be opened.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use datawal::DataWal;
+    ///
+    /// let tmp = tempfile::tempdir()?;
+    /// let mut db = DataWal::open(tmp.path())?;
+    /// // A key that was never put is absent, not an error.
+    /// assert_eq!(db.get(b"missing")?, None);
+    /// db.put(b"k", b"v")?;
+    /// assert_eq!(db.get(b"k")?, Some(b"v".to_vec()));
+    /// # Ok::<(), anyhow::Error>(())
+    /// ```
     pub fn get(&mut self, key: &[u8]) -> Result<Option<Vec<u8>>> {
         let rref = match self.map.get(key).copied() {
             Some(r) => r,
@@ -156,6 +188,20 @@ impl DataWal {
 
     /// Append a `Put` record and update the keydir with the returned
     /// on-disk reference.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use datawal::DataWal;
+    ///
+    /// let tmp = tempfile::tempdir()?;
+    /// let mut db = DataWal::open(tmp.path())?;
+    /// db.put(b"k", b"v1")?;
+    /// db.put(b"k", b"v2")?;
+    /// // Last write wins: the newest Put for a key shadows the older one.
+    /// assert_eq!(db.get(b"k")?, Some(b"v2".to_vec()));
+    /// # Ok::<(), anyhow::Error>(())
+    /// ```
     pub fn put(&mut self, key: &[u8], value: &[u8]) -> Result<()> {
         let rref = self.log.append_record(RecordType::Put, key, value)?;
         self.map.insert(key.to_vec(), rref);
@@ -167,6 +213,26 @@ impl DataWal {
     /// Deleting a non-existent key is a no-op at the keydir level, but the
     /// tombstone is still written so the log accurately reflects the
     /// intent.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use datawal::DataWal;
+    ///
+    /// let tmp = tempfile::tempdir()?;
+    /// {
+    ///     let mut db = DataWal::open(tmp.path())?;
+    ///     db.put(b"k", b"v")?;
+    ///     db.delete(b"k")?;
+    ///     // The key is gone from the live keydir immediately.
+    ///     assert_eq!(db.get(b"k")?, None);
+    ///     db.fsync()?;
+    /// }
+    /// // The tombstone is durable: after reopening, the key stays gone.
+    /// let mut db = DataWal::open(tmp.path())?;
+    /// assert_eq!(db.get(b"k")?, None);
+    /// # Ok::<(), anyhow::Error>(())
+    /// ```
     pub fn delete(&mut self, key: &[u8]) -> Result<()> {
         self.log.append_record(RecordType::Delete, key, b"")?;
         self.map.remove(key);
@@ -193,6 +259,27 @@ impl DataWal {
     /// CRC-validate path used by [`Self::get`]; this re-validates every
     /// record copied to the compacted target, at the cost of one read
     /// syscall per key.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use datawal::DataWal;
+    ///
+    /// let tmp = tempfile::tempdir()?;
+    /// let out = tempfile::tempdir()?;
+    /// let mut db = DataWal::open(tmp.path())?;
+    /// db.put(b"a", b"1")?;
+    /// db.put(b"b", b"2")?;
+    /// db.delete(b"a")?;
+    /// let stats = db.compact_to(out.path())?;
+    /// // The compacted copy has exactly one Put per live key: tombstones
+    /// // and dead versions are dropped.
+    /// assert_eq!(stats.live_keys, 1);
+    /// let mut compacted = DataWal::open(out.path())?;
+    /// assert_eq!(compacted.get(b"b")?, Some(b"2".to_vec()));
+    /// assert_eq!(compacted.get(b"a")?, None);
+    /// # Ok::<(), anyhow::Error>(())
+    /// ```
     pub fn compact_to(&mut self, out_dir: &Path) -> Result<CompactionStats> {
         // Refuse to clobber an existing non-empty directory or an existing
         // datawal log directory. v0.1.4 keeps this strict on purpose.
@@ -247,6 +334,27 @@ impl DataWal {
     ///
     /// Performs one disk read per live key (CRC validated) and therefore
     /// takes `&mut self`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use datawal::DataWal;
+    ///
+    /// let tmp = tempfile::tempdir()?;
+    /// let mut db = DataWal::open(tmp.path())?;
+    /// db.put(b"b", b"2")?;
+    /// db.put(b"a", b"1")?;
+    /// let out = tmp.path().join("export.jsonl");
+    /// db.export_jsonl(&out)?;
+    /// let text = std::fs::read_to_string(&out)?;
+    /// // One JSON line per live key, sorted by key bytes, with base64
+    /// // bodies: "a" is YQ== and "b" is Yg==.
+    /// let lines: Vec<&str> = text.lines().collect();
+    /// assert_eq!(lines.len(), 2);
+    /// assert!(lines[0].contains("\"key_b64\":\"YQ==\""), "line 0: {lines:?}");
+    /// assert!(lines[1].contains("\"key_b64\":\"Yg==\""), "line 1: {lines:?}");
+    /// # Ok::<(), anyhow::Error>(())
+    /// ```
     pub fn export_jsonl(&mut self, out_path: &Path) -> Result<()> {
         #[derive(Serialize)]
         struct Row<'a> {

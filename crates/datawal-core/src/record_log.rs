@@ -3,7 +3,7 @@
 //! See [`crate::format`] for the wire format and [`crate::segment`] for the
 //! on-disk segment naming convention.
 //!
-//! v0.1-pre semantics:
+//! v0.1 semantics:
 //! - Single writer per directory, enforced by an OS-level advisory lock
 //!   on `.lock` (see [`crate::lock`]).
 //! - One active segment file at a time. `rotate()` closes the current one
@@ -49,12 +49,21 @@ pub struct RecordRef {
 /// A decoded record returned by [`RecordLog::scan`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Record {
+    /// Record type as stored in the header. `Put` and `Delete` are the
+    /// KV projection's records; `Raw` carries opaque payloads.
     pub record_type: RecordType,
+    /// Transaction id assigned at append time, strictly increasing
+    /// across the whole log.
     pub txid: u64,
+    /// Key bytes. Empty for [`RecordType::Raw`] records.
     pub key: Vec<u8>,
+    /// Payload bytes. Empty for `Delete` tombstones.
     pub payload: Vec<u8>,
+    /// Segment id (matches the on-disk filename).
     pub segment: u32,
+    /// Byte offset of the record header within the segment.
     pub offset: u64,
+    /// Total wire size of the record (header + key + payload + crc).
     pub len: u32,
 }
 
@@ -72,11 +81,11 @@ pub struct RecoveryReport {
     pub tail_truncated: u32,
     /// Bytes of trailing garbage in the last segment that were skipped.
     pub tail_bytes_discarded: u64,
-    /// Number of mid-stream errors detected. v0.1-pre aborts on the first
+    /// Number of mid-stream errors detected. v0.1 aborts on the first
     /// one, so this is always 0 on success and >0 only if a future variant
     /// switches to lenient mode.
     pub mid_stream_errors: u32,
-    /// Always 0 in v0.1-pre because unknown versions are a hard error.
+    /// Always 0 in v0.1 because unknown versions are a hard error.
     pub unsupported_versions: u32,
     /// Highest txid observed across all replayed records, or 0 if none.
     pub last_txid_seen: u64,
@@ -146,6 +155,20 @@ impl RecordLog {
     ///
     /// Fails fast if another `RecordLog` is already open on the same
     /// directory (the kernel-level lock acquisition does not block).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use datawal::RecordLog;
+    ///
+    /// let tmp = tempfile::tempdir()?;
+    /// let log = RecordLog::open(tmp.path())?;
+    /// // Opening creates the directory on demand and starts at segment 1
+    /// // with nothing replayed.
+    /// assert_eq!(log.active_segment(), 1);
+    /// assert_eq!(log.recovery_report()?.records_replayed, 0);
+    /// # Ok::<(), anyhow::Error>(())
+    /// ```
     pub fn open(dir: &Path) -> Result<Self> {
         std::fs::create_dir_all(dir)
             .with_context(|| format!("datawal: create_dir_all {}", dir.display()))?;
@@ -177,7 +200,7 @@ impl RecordLog {
         let active_size_logical = report.last_segment_logical_size_for(active_id).unwrap_or(0);
         let active_size_on_disk = segment_size(dir, active_id)?;
         // If there is trailing garbage at the end of the active segment, do
-        // **not** physically truncate it in v0.1-pre — that would destroy
+        // **not** physically truncate it in v0.1 — that would destroy
         // bytes without an explicit user request. Document the
         // discrepancy by leaving `active_size` set to the logical end.
         let _ = active_size_on_disk;
@@ -272,6 +295,24 @@ impl RecordLog {
     /// ```ignore
     /// log.append(payload)?;
     /// log.fsync()?;
+    /// ```
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use datawal::RecordLog;
+    ///
+    /// let tmp = tempfile::tempdir()?;
+    /// let mut log = RecordLog::open(tmp.path())?;
+    /// log.append(b"hello")?;
+    /// // Appended records are recoverable immediately, before any fsync;
+    /// // only durability across power loss is deferred to `fsync`.
+    /// let payloads: Vec<Vec<u8>> = log
+    ///     .scan_iter()?
+    ///     .map(|r| r.map(|rec| rec.payload))
+    ///     .collect::<anyhow::Result<_>>()?;
+    /// assert_eq!(payloads, vec![b"hello".to_vec()]);
+    /// # Ok::<(), anyhow::Error>(())
     /// ```
     pub fn append(&mut self, payload: &[u8]) -> Result<RecordRef> {
         self.append_record(RecordType::Raw, b"", payload)
@@ -381,6 +422,24 @@ impl RecordLog {
     ///
     /// Aborting iteration early (by dropping the iterator before
     /// exhaustion) is supported and has no on-disk side effects.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use datawal::RecordLog;
+    ///
+    /// let tmp = tempfile::tempdir()?;
+    /// let mut log = RecordLog::open(tmp.path())?;
+    /// log.append(b"first")?;
+    /// log.append(b"second")?;
+    /// // Iterating yields every appended record, in append order.
+    /// let payloads: Vec<Vec<u8>> = log
+    ///     .scan_iter()?
+    ///     .map(|r| r.map(|rec| rec.payload))
+    ///     .collect::<anyhow::Result<_>>()?;
+    /// assert_eq!(payloads, vec![b"first".to_vec(), b"second".to_vec()]);
+    /// # Ok::<(), anyhow::Error>(())
+    /// ```
     pub fn scan_iter(&self) -> Result<RecordIter<'_>> {
         let ids = list_segment_ids(&self.dir)?;
         Ok(RecordIter::new(&self.dir, ids))
@@ -402,6 +461,20 @@ impl RecordLog {
     /// `fsync` may be called as often as desired; on a log with no new
     /// appends since the last fsync it is effectively a no-op at the
     /// kernel level, but it is always safe.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use datawal::RecordLog;
+    ///
+    /// let tmp = tempfile::tempdir()?;
+    /// let mut log = RecordLog::open(tmp.path())?;
+    /// log.append(b"must survive a crash")?;
+    /// log.fsync()?;
+    /// // fsync is safe to call again, even with no new appends.
+    /// log.fsync()?;
+    /// # Ok::<(), anyhow::Error>(())
+    /// ```
     pub fn fsync(&mut self) -> Result<()> {
         self.check_poisoned()?;
 
@@ -429,6 +502,21 @@ impl RecordLog {
 
     /// Rotate to the next segment. The current segment is closed and
     /// fsynced; the new segment is created empty and becomes active.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use datawal::RecordLog;
+    ///
+    /// let tmp = tempfile::tempdir()?;
+    /// let mut log = RecordLog::open(tmp.path())?;
+    /// assert_eq!(log.active_segment(), 1);
+    /// log.rotate()?;
+    /// // The previous segment is sealed; appends now go to segment 2.
+    /// assert_eq!(log.active_segment(), 2);
+    /// log.append(b"goes to segment 2")?;
+    /// # Ok::<(), anyhow::Error>(())
+    /// ```
     pub fn rotate(&mut self) -> Result<()> {
         self.check_poisoned()?;
 

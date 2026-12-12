@@ -59,6 +59,11 @@ jobs:
       - name: cargo test
         run: cargo test --workspace --all-targets
 
+      # `--all-targets` skips doctests; run them explicitly so the
+      # rustdoc examples on the public API are exercised too.
+      - name: cargo test --doc
+        run: cargo test --workspace --doc
+
       - name: cargo bench --no-run
         if: matrix.toolchain == 'stable'
         run: cargo bench --workspace --no-run

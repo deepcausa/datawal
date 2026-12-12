@@ -114,6 +114,21 @@ impl RecordLogReader {
     /// Returns successfully even if the directory is empty
     /// (no segments). In that case [`RecordLogReader::scan_iter`]
     /// yields zero records.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use datawal::{DataWal, RecordLogReader};
+    ///
+    /// let tmp = tempfile::tempdir()?;
+    /// let mut db = DataWal::open(tmp.path())?;
+    /// db.put(b"k", b"v")?;
+    /// // The reader takes no lock: it opens a directory while the writer
+    /// // handle (which holds the exclusive lock) is still open.
+    /// let reader = RecordLogReader::open(tmp.path())?;
+    /// assert_eq!(reader.segments(), &[1]);
+    /// # Ok::<(), anyhow::Error>(())
+    /// ```
     pub fn open(dir: &Path) -> Result<Self> {
         let meta = std::fs::metadata(dir)
             .with_context(|| format!("datawal: stat reader dir {}", dir.display()))?;
@@ -157,6 +172,26 @@ impl RecordLogReader {
     /// Calling `scan_iter` multiple times on the same reader is
     /// allowed; each call returns a fresh iterator over the same
     /// snapshot.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use datawal::{RecordLog, RecordLogReader};
+    ///
+    /// let tmp = tempfile::tempdir()?;
+    /// {
+    ///     let mut log = RecordLog::open(tmp.path())?;
+    ///     log.append(b"hello")?;
+    ///     log.append(b"world")?;
+    /// }
+    /// let reader = RecordLogReader::open(tmp.path())?;
+    /// let payloads: Vec<Vec<u8>> = reader
+    ///     .scan_iter()?
+    ///     .map(|r| r.map(|rec| rec.payload))
+    ///     .collect::<anyhow::Result<_>>()?;
+    /// assert_eq!(payloads, vec![b"hello".to_vec(), b"world".to_vec()]);
+    /// # Ok::<(), anyhow::Error>(())
+    /// ```
     ///
     /// [`RecordLog::scan_iter`]: crate::RecordLog::scan_iter
     pub fn scan_iter(&self) -> Result<RecordIter<'_>> {

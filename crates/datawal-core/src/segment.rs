@@ -10,7 +10,7 @@
 //! Naming: zero-padded 8-digit decimal id, suffix `.dwal`. Lexicographic
 //! sort is therefore identical to numeric sort.
 //!
-//! v0.1-pre layout has **no MANIFEST**. The set of segments is whatever
+//! v0.1 layout has **no MANIFEST**. The set of segments is whatever
 //! matches the pattern on disk; the active segment is the one with the
 //! highest id.
 
@@ -81,7 +81,7 @@ pub fn active_segment_id(dir: &Path) -> Result<Option<u32>> {
     Ok(list_segment_ids(dir)?.last().copied())
 }
 
-/// Compute the next segment id given an existing list. v0.1-pre starts at 1.
+/// Compute the next segment id given an existing list. v0.1 starts at 1.
 pub fn next_segment_id(existing: &[u32]) -> Result<u32> {
     match existing.last() {
         None => Ok(1),

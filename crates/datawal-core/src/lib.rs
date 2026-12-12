@@ -1,4 +1,4 @@
-//! `datawal` — append-only framed record log and bytes-based KV (v0.1-pre).
+//! `datawal` — append-only framed record log and bytes-based KV (v0.1).
 //!
 //! ## What this crate is
 //!
@@ -10,7 +10,7 @@
 //!
 //! ## What this crate is not
 //!
-//! v0.1-pre intentionally has **no**:
+//! The 0.1 line intentionally has **no**:
 //!
 //! - content-addressed storage / blob CAS
 //! - Python bindings (PyO3)
@@ -33,7 +33,7 @@
 //!   ...
 //! ```
 //!
-//! There is no MANIFEST file in v0.1-pre: the set of segments is whatever
+//! There is no MANIFEST file in the 0.1 line: the set of segments is whatever
 //! matches `[0-9]{8}\.dwal` on disk. Adding a MANIFEST is a v0.2 concern.
 //!
 //! ## Wire format
@@ -50,6 +50,7 @@
 
 #![forbid(unsafe_code)]
 #![deny(rust_2018_idioms)]
+#![warn(missing_docs)]
 
 pub mod format;
 pub mod lock;

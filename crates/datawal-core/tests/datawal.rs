@@ -1,6 +1,6 @@
 //! Integration tests for `DataWal` (bytes-first KV).
 //!
-//! Covers the 9 cases required by the v0.1-pre spec.
+//! Covers the 9 cases required by the v0.1 spec.
 
 use datawal::DataWal;
 use tempfile::tempdir;

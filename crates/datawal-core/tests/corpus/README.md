@@ -1,6 +1,6 @@
 # datawal wire-format corpus
 
-These fixtures freeze the v0.1-pre on-disk format. They are consumed by
+These fixtures freeze the v0.1 on-disk format (`WIRE_VERSION = 1`). They are consumed by
 [`tests/corpus_fixtures.rs`](../corpus_fixtures.rs).
 
 Each subdirectory is a complete datawal log directory laid out exactly
@@ -36,5 +36,5 @@ documentation in `docs/canon.md`.
 Generating fixtures only at runtime is fine for round-trip tests, but
 it cannot detect a silent regression in the writer that breaks
 backwards compatibility with bytes already on disk. Committing the
-exact byte sequences of v0.1-pre captures the format precisely so that
+exact byte sequences of v0.1 captures the format precisely so that
 any future change to encoding or decoding is forced to be deliberate.
