@@ -28,9 +28,12 @@ check-rust:
 clippy:
     cargo clippy --workspace --all-targets -- -D warnings
 
-# Run the full test suite, including examples and integration tests.
+# Run the full test suite, including examples and integration tests,
+# plus the doctests. (`--all-targets` alone skips doctests; the second
+# command runs them explicitly.)
 test:
     cargo test --workspace --all-targets
+    cargo test --workspace --doc
 
 # Compile the benches without running them (matches CI's bench step).
 bench-check:
@@ -218,8 +221,8 @@ corpus-check:
 
 tla_tools := env_var_or_default('TLA_TOOLS', 'tla2tools.jar')
 
-# Model-check every TLA+ spec.
-formal: formal-record-log formal-keydir formal-compaction
+# Model-check every TLA+ spec (all four, matching the CI `formal` job).
+formal: formal-record-log formal-keydir formal-compaction formal-read-while-write
 
 formal-record-log:
     cd formal && java -XX:+UseParallelGC -cp ../{{tla_tools}} tlc2.TLC -workers 2 -config RecordLog.cfg RecordLog.tla
@@ -229,6 +232,9 @@ formal-keydir:
 
 formal-compaction:
     cd formal && java -XX:+UseParallelGC -cp ../{{tla_tools}} tlc2.TLC -workers 2 -config Compaction.cfg Compaction.tla
+
+formal-read-while-write:
+    cd formal && java -XX:+UseParallelGC -cp ../{{tla_tools}} tlc2.TLC -workers 2 -config ReadWhileWrite.cfg ReadWhileWrite.tla
 
 # ---------------------------------------------------------------------------
 # Cleanup
