@@ -58,6 +58,7 @@ pub mod segment;
 
 mod datawal;
 mod fd_pool;
+mod ordinal;
 mod record_log;
 mod record_log_reader;
 
