@@ -8,7 +8,7 @@ and the crate uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 `WIRE_VERSION = 1`, public Rust API additions and small breaking
 changes may still occur within `0.1.x` until `0.2.0`.
 
-## [Unreleased]
+## [0.1.6] — 2026-12-12
 
 Documentation, tooling, and packaging consistency pass. No public Rust
 API change; wire format (`WIRE_VERSION = 1`) unchanged; corpus fixtures
@@ -217,6 +217,8 @@ or `rust-version >= 1.85`, both unparseable on the MSRV row).
 - Public re-exports: `RecordLog`, `Record`, `RecordRef`,
   `RecoveryReport`, `DataWal`, `CompactionStats`.
 
+[0.1.6]: https://github.com/deepcausa/datawal/releases/tag/v0.1.6
+[0.1.5]: https://github.com/deepcausa/datawal/releases/tag/v0.1.5
 [0.1.4]: https://github.com/deepcausa/datawal/releases/tag/v0.1.4
 [0.1.0-alpha.1]: https://github.com/deepcausa/datawal/releases/tag/v0.1.0-alpha.1
 [0.1.0-alpha]: https://github.com/deepcausa/datawal/releases/tag/v0.1.0-alpha
