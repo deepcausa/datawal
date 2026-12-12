@@ -155,6 +155,20 @@ impl RecordLog {
     ///
     /// Fails fast if another `RecordLog` is already open on the same
     /// directory (the kernel-level lock acquisition does not block).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use datawal::RecordLog;
+    ///
+    /// let tmp = tempfile::tempdir()?;
+    /// let log = RecordLog::open(tmp.path())?;
+    /// // Opening creates the directory on demand and starts at segment 1
+    /// // with nothing replayed.
+    /// assert_eq!(log.active_segment(), 1);
+    /// assert_eq!(log.recovery_report()?.records_replayed, 0);
+    /// # Ok::<(), anyhow::Error>(())
+    /// ```
     pub fn open(dir: &Path) -> Result<Self> {
         std::fs::create_dir_all(dir)
             .with_context(|| format!("datawal: create_dir_all {}", dir.display()))?;
@@ -282,6 +296,24 @@ impl RecordLog {
     /// log.append(payload)?;
     /// log.fsync()?;
     /// ```
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use datawal::RecordLog;
+    ///
+    /// let tmp = tempfile::tempdir()?;
+    /// let mut log = RecordLog::open(tmp.path())?;
+    /// log.append(b"hello")?;
+    /// // Appended records are recoverable immediately, before any fsync;
+    /// // only durability across power loss is deferred to `fsync`.
+    /// let payloads: Vec<Vec<u8>> = log
+    ///     .scan_iter()?
+    ///     .map(|r| r.map(|rec| rec.payload))
+    ///     .collect::<anyhow::Result<_>>()?;
+    /// assert_eq!(payloads, vec![b"hello".to_vec()]);
+    /// # Ok::<(), anyhow::Error>(())
+    /// ```
     pub fn append(&mut self, payload: &[u8]) -> Result<RecordRef> {
         self.append_record(RecordType::Raw, b"", payload)
     }
@@ -390,6 +422,24 @@ impl RecordLog {
     ///
     /// Aborting iteration early (by dropping the iterator before
     /// exhaustion) is supported and has no on-disk side effects.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use datawal::RecordLog;
+    ///
+    /// let tmp = tempfile::tempdir()?;
+    /// let mut log = RecordLog::open(tmp.path())?;
+    /// log.append(b"first")?;
+    /// log.append(b"second")?;
+    /// // Iterating yields every appended record, in append order.
+    /// let payloads: Vec<Vec<u8>> = log
+    ///     .scan_iter()?
+    ///     .map(|r| r.map(|rec| rec.payload))
+    ///     .collect::<anyhow::Result<_>>()?;
+    /// assert_eq!(payloads, vec![b"first".to_vec(), b"second".to_vec()]);
+    /// # Ok::<(), anyhow::Error>(())
+    /// ```
     pub fn scan_iter(&self) -> Result<RecordIter<'_>> {
         let ids = list_segment_ids(&self.dir)?;
         Ok(RecordIter::new(&self.dir, ids))
@@ -411,6 +461,20 @@ impl RecordLog {
     /// `fsync` may be called as often as desired; on a log with no new
     /// appends since the last fsync it is effectively a no-op at the
     /// kernel level, but it is always safe.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use datawal::RecordLog;
+    ///
+    /// let tmp = tempfile::tempdir()?;
+    /// let mut log = RecordLog::open(tmp.path())?;
+    /// log.append(b"must survive a crash")?;
+    /// log.fsync()?;
+    /// // fsync is safe to call again, even with no new appends.
+    /// log.fsync()?;
+    /// # Ok::<(), anyhow::Error>(())
+    /// ```
     pub fn fsync(&mut self) -> Result<()> {
         self.check_poisoned()?;
 
@@ -438,6 +502,21 @@ impl RecordLog {
 
     /// Rotate to the next segment. The current segment is closed and
     /// fsynced; the new segment is created empty and becomes active.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use datawal::RecordLog;
+    ///
+    /// let tmp = tempfile::tempdir()?;
+    /// let mut log = RecordLog::open(tmp.path())?;
+    /// assert_eq!(log.active_segment(), 1);
+    /// log.rotate()?;
+    /// // The previous segment is sealed; appends now go to segment 2.
+    /// assert_eq!(log.active_segment(), 2);
+    /// log.append(b"goes to segment 2")?;
+    /// # Ok::<(), anyhow::Error>(())
+    /// ```
     pub fn rotate(&mut self) -> Result<()> {
         self.check_poisoned()?;
 
