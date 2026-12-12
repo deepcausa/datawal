@@ -7,7 +7,12 @@ rust-version.workspace = true
 repository.workspace = true
 homepage.workspace = true
 readme = "README.md"
-description = "Core record store for datawal: append-only framed records (CRC32C), valid-prefix recovery, bytes-based KV projection with tombstones, manual compaction, and JSONL export. v0.1-pre."
+# Soak-driver workloads (~2.2 MB) are dev-only: they feed `cargo run
+# --example soak` from a repository checkout. Excluding them keeps the
+# published crate small. The wire-format corpus under tests/corpus/
+# (~20 KB) stays in the package on purpose.
+exclude = ["tests/fixtures"]
+description = "Append-only framed record log (CRC32C) with valid-prefix recovery, plus a bytes-based last-write-wins KV projection with tombstones, manual compaction, and JSONL export."
 
 [dependencies]
 anyhow = { workspace = true }
