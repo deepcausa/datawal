@@ -4,8 +4,8 @@ This document records what the **v0.1.0-alpha** release contained as
 the original scope statement, what was deliberately excluded from it,
 and what has shipped since.
 
-The current published version is **`0.1.5`** on crates.io
-(`0.1.0-alpha.1`, `0.1.4`, `0.1.5`). The on-disk wire format
+The current published version is **`0.1.6`** on crates.io
+(`0.1.0-alpha.1`, `0.1.4`–`0.1.6`). The on-disk wire format
 (`WIRE_VERSION = 1`) is frozen and locked by corpus fixtures. The public
 Rust surface listed in `lib.rs` is stable for `0.1.x`.
 
@@ -380,7 +380,7 @@ bump `WIRE_VERSION` and document the migration path.
 The items below shipped on `main` after v0.1.0-alpha without changing
 `WIRE_VERSION`, the corpus fixtures, or the public surface in
 `lib.rs`. They are reachable from the current crate version on
-crates.io (`0.1.5`).
+crates.io (`0.1.6`).
 
 ### Track A (Rust production track) — delivered
 
@@ -398,17 +398,31 @@ crates.io (`0.1.5`).
 | First non-alpha release: `0.1.4`                  | `cargo add datawal --version 0.1.4`                                         | PR #30         |
 | Power-loss simulation harness via `dm-flakey`     | `examples/power_loss_{workload,validate}.rs`, `scripts/power_loss_dm_flakey.sh`, `scripts/power_loss_cleanup.sh`, `docs/power-loss-testing.md`, `docs/power-loss-results.md` | #31, PR #35 (v0.1.5) |
 | README rewritten for post-alpha framing           | `README.md` "Durability evidence" section                                   | v0.1.5         |
+| Docs consistency pass + full rustdoc: `0.1.6`     | absolute README links, rustdoc 100% + doctests, package slimmed (fixtures excluded, license texts shipped), CI runs doctests, `just formal` 4/4 models | PR #36 |
 
 ### Track A — still open
 
-- `fdatasync` / configurable `fsync_policy` and group commit (issue #9).
-- `append_batch` / multi-record entries with a shared fsync boundary
-  (issue #11, exploratory; **not** a SQL transaction).
-- Preallocated segments to reduce append latency variance (issue #10).
+- **Next release (0.1.7): auto-rotation by byte threshold (issue #33)
+  and ordinal inspection (issue #34).** Both are no-wire-format
+  changes; both prioritised with the first embedded consumer in the
+  loop.
+- **Wire-format compatibility contract (issue #37, new)**: a release
+  must open WALs written by any prior release of the same
+  `WIRE_VERSION`. Blocking requirement of the first embedded
+  consumer; folds into `docs/canon.md` plus per-release corpus
+  fixtures.
+- `fdatasync` / configurable `fsync_policy` and group commit (issue
+  #9) — parked until real workload measurements justify it (see the
+  2026-12 note on the issue).
+- `append_batch` / multi-record entries (issue #11, exploratory) —
+  parked, no current consumer demand.
+- Preallocated segments (issue #10) — parked; only interesting once
+  the power-loss v2 harness can distinguish unused-vs-torn tails.
 - Power-loss simulation v2 via `dm-log-writes` replay (issue #31 v2,
   follow-up to the v1 `dm-flakey` harness landed in 0.1.5). Captures
   the I/O log and asserts every intermediate state, not just the
-  final one. Linux-only, root-only, never CI.
+  final one. Linux-only, root-only, never CI. House-priority
+  credibility work; no direct consumer value.
 - CI matrix on macOS / Windows in addition to Linux. Some of the
   hardening harnesses are Linux-only by construction (dm-flakey, soak
   with `fsync_dir` accounting); the unit + integration matrix can
@@ -421,27 +435,42 @@ roadmap.
 
 ### Track B — Python visibility track
 
-Status: **not started**. Tracked as issue #6.
-
-- PyO3 bindings for `RecordLog` and `DataWal`.
-- `maturin` build and wheel publication.
-- Minimal Python API exposing `RecordLog.append / scan / fsync` and
-  `DataWal.put / get / delete`.
-- Python examples, `pytest` tests, docs for Python users.
-- No CAS in this track.
+Status: **closed (not planned)** — issue #6, closed 2026-12-12. No
+Python consumer exists on any current adoption path, and nothing in
+the roadmap creates one. Reopenable if a real Python consumer ever
+appears; the bytes-first surface maps cleanly onto Python `bytes` if
+that day comes.
 
 ### Direction
 
 ```text
-Track A is largely delivered and continues with fsync policy, group
-commit, append_batch, preallocated segments and dm-log-writes v2.
-Track B (PyO3) remains unstarted; first real Python consumer would
-trigger it.
+Track A continues with the wire-compatibility contract (#37) plus
+auto-rotation (#33) and ordinal inspection (#34) as the next release
+(0.1.7); fsync policy (#9) waits for real workload measurements.
+Track B (PyO3) is closed as not planned (#6).
 ```
 
-The two tracks are independent. Track B can start without further
-Track A work. Track A does not require Python. The order depends on
-where the first real consumer is.
+The order is set by the first real consumer (see Priorities below).
+
+---
+
+## Priorities (2026-12)
+
+Ranked with the first embedded consumer (a closed-source,
+single-producer workload with boot-critical recovery) in the loop:
+
+1. **#37 — wire-format compatibility contract** (blocking for the
+   consumer): a release must open WALs written by prior releases of
+   the same `WIRE_VERSION`, or ship a documented migration.
+2. **#33 auto-rotation + #34 ordinal inspection** — the next release
+   (0.1.7).
+3. **#9 fsync policy / group commit** — parked until real workload
+   measurements arrive; serialized, apply-dominated commits give
+   group commit nothing to amortize today.
+4. **#31 v2 power-loss replay** — house-funded credibility work.
+5. Closed as "no consumer": **#19** (multi-producer — workloads are
+   single-producer by design), **#6** (PyO3 — no Python consumer on
+   any adoption path). Parked: **#32**, **#11**, **#10**.
 
 ---
 
@@ -458,17 +487,22 @@ two disagree, the issues win — please open a PR against this section.
 | [#3](https://github.com/deepcausa/datawal/issues/3) Streaming `scan` iterator                  | Track A     | done            | `scan_iter` shipped; `scan()` retained for now.                                  |
 | [#4](https://github.com/deepcausa/datawal/issues/4) Keydir by offset, not full values          | Track A     | done            | Keydir uses `RecordRef`; CRC verify on `get` is mandatory and remains so.        |
 | [#5](https://github.com/deepcausa/datawal/issues/5) Reader API + `ReadWhileWrite` model        | Track A     | done            | `RecordLogReader` shipped; `formal/ReadWhileWrite.tla` model-checked in CI.      |
-| [#6](https://github.com/deepcausa/datawal/issues/6) Python bindings via PyO3                   | Track B     | open            | PyO3 + maturin, bytes-first surface; not started.                                |
+| [#6](https://github.com/deepcausa/datawal/issues/6) Python bindings via PyO3                   | Track B     | closed (not planned) | Closed 2026-12-12: no Python consumer on any adoption path. Reopenable if a real Python consumer appears. |
 | [#7](https://github.com/deepcausa/datawal/issues/7) CAS / blob storage is a separate crate     | scope       | open            | Out of scope for `datawal-core`. Separate crate concern.                         |
 | [#8](https://github.com/deepcausa/datawal/issues/8) Crash injection + soak testing             | Track A     | done            | `tests/crash_injection.rs` + `examples/soak.rs` + `scripts/run_soak_real.sh`.    |
-| [#9](https://github.com/deepcausa/datawal/issues/9) Durability policy + group commit           | Track A     | open            | `FsyncPolicy` enum. Bench before adding a background thread.                     |
+| [#9](https://github.com/deepcausa/datawal/issues/9) Durability policy + group commit           | Track A     | open (parked)   | Gated on real workload measurements (2026-12 note on the issue).                 |
 | [#10](https://github.com/deepcausa/datawal/issues/10) Preallocated segments                    | Track A     | open            | Reduce append latency variance; scanner must distinguish unused vs torn.         |
 | [#11](https://github.com/deepcausa/datawal/issues/11) `append_batch` / multi-record entries    | Track A     | exploratory     | Shared fsync boundary for related records. **Not** a SQL transaction.            |
 | [#12](https://github.com/deepcausa/datawal/issues/12) WAL-engine features and related work     | scope       | open (notes)    | Reference list (incl. `okaywal`). Features adopted only when justified.          |
 | [#13](https://github.com/deepcausa/datawal/issues/13) Guardrails: datawal is JSONL, not a DB   | scope       | open (charter)  | Canonical scope statement; SQL / query / multi-writer / server remain non-goals. |
 | [#14](https://github.com/deepcausa/datawal/issues/14) Derived tag index for simple filtering   | exploratory | open (research) | Must remain a deterministic projection. No SQL drift, no general indexes.        |
 | [#22](https://github.com/deepcausa/datawal/issues/22) Roadmap: hardening + CLI + 0.1.4 release | Track A     | done (closed)   | Umbrella for the 8 PRs that took the crate from alpha to 0.1.4. Closed 2026-05-21. |
-| [#31](https://github.com/deepcausa/datawal/issues/31) Power-loss simulation via Linux device-mapper | Track A | v1 done (0.1.5) | v1: `dm-flakey` harness shipped in 0.1.5 (PR #35). v2: `dm-log-writes` replay still open. Linux-only, root-only, not CI. See `docs/power-loss-testing.md` + `docs/power-loss-results.md`. |
+| [#31](https://github.com/deepcausa/datawal/issues/31) Power-loss simulation via Linux device-mapper | Track A | v1 done (0.1.5); v2 open | v1: `dm-flakey` harness shipped in 0.1.5 (PR #35). v2: `dm-log-writes` replay — house-priority credibility work, no direct consumer value. Linux-only, root-only, not CI. See `docs/power-loss-testing.md` + `docs/power-loss-results.md`. |
+| [#19](https://github.com/deepcausa/datawal/issues/19) Multi-producer single-writer `RecordLogWriter` | Track A | closed (not planned) | Closed 2026-12-12: known embedded workloads are single-producer by design. Reopen with a real multi-producer workload. |
+| [#32](https://github.com/deepcausa/datawal/issues/32) `RecordLog::read_at` + stable `RecordRef` encoding | Track A | open (parked) | No current consumer demand (boot recovery is sequential). |
+| [#33](https://github.com/deepcausa/datawal/issues/33) Auto-rotation by byte threshold            | Track A     | open — 0.1.7    | Prioritised. No wire change; the compatibility contract covers multi-segment WALs. |
+| [#34](https://github.com/deepcausa/datawal/issues/34) Ordinal inspection (`record_count`/`nth`) + CLI stats | Track A | open — 0.1.7 | Prioritised. Feeds operational stats surfaces in consumers. |
+| [#37](https://github.com/deepcausa/datawal/issues/37) Wire-format compatibility contract         | contract    | open — top priority | A release must open WALs written by prior releases (same `WIRE_VERSION`). Blocking for the first embedded consumer. |
 
 Bodies on GitHub stay authoritative for acceptance criteria and open
 questions. This table only records track, status and the one-line cut.
@@ -514,19 +548,25 @@ If either of those breaks, v0.1.0-alpha is regressed.
 
 ## What v0.2 is *likely* to add
 
-Not a commitment. Depends on which track (A or B) is prioritised next
-and what real workloads reveal. Plausible items:
+Not a commitment. Reshuffled by the 2026-12 priorities; depends on
+what real workloads reveal. Plausible items:
 
-- A `JsonCodec<T>` helper crate on top of the bytes core.
-- PyO3 bindings (Track B).
-- Group commit / `fsync_policy` if a real workload demands it
-  (issue #9).
-- `append_batch` for shared-fsync record groups (issue #11).
-- Preallocated segments to flatten append latency (issue #10).
+- The wire-format compatibility contract folded into `docs/canon.md`
+  (#37) — the likeliest first 0.2 item.
+- Group commit / `fsync_policy` **if** the pending workload
+  measurements show fsync dominating (issue #9).
+- `append_batch` for shared-fsync record groups (issue #11) — only
+  with a consumer.
+- Preallocated segments to flatten append latency (issue #10) — only
+  alongside power-loss v2 (unused-vs-torn distinction).
 - Power-loss harness v2 via `dm-log-writes` (issue #31 v2).
-- Optional `zstd` per-record compression (uses one bit in `flags`).
+- Optional `zstd` per-record compression (uses one bit in `flags`;
+  needs a wire-format decision).
+- A `JsonCodec<T>` helper crate on top of the bytes core — an
+  adoption lever with no consumer pressure behind it yet.
 
-CAS, server, multi-writer, transactions, query — those stay out of the
-near-term roadmap. CAS/blob is a separate crate concern (`datablob-rs`),
-not a `datawal-core` feature. Chunking (FastCDC) is above the CAS layer
-and is not part of `datawal-core` either.
+PyO3 is closed (issue #6). CAS, server, multi-writer, transactions,
+query — those stay out of the near-term roadmap. CAS/blob is a
+separate crate concern (`datablob-rs`), not a `datawal-core` feature.
+Chunking (FastCDC) is above the CAS layer and is not part of
+`datawal-core` either.
