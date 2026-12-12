@@ -46,7 +46,7 @@ use serde::Serialize;
 
 use crate::fd_pool::{FdPool, DEFAULT_CAPACITY};
 use crate::format::{decode_next, DecodeOutcome, RecordType, HEADER_LEN};
-use crate::record_log::{RecordLog, RecordRef};
+use crate::record_log::{RecordLog, RecordLogOptions, RecordRef};
 
 /// Stats reported by a successful compaction.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -96,7 +96,21 @@ impl DataWal {
     /// # Ok::<(), anyhow::Error>(())
     /// ```
     pub fn open(dir: &Path) -> Result<Self> {
-        let log = RecordLog::open(dir)?;
+        Self::open_with(dir, RecordLogOptions::default())
+    }
+
+    /// Open (or create) a `DataWal` rooted at `dir` with the given
+    /// options.
+    ///
+    /// Identical to [`DataWal::open`] except that `options` are passed
+    /// through to [`RecordLog::open_with`]. Byte-threshold auto-rotation
+    /// (see [`RecordLogOptions::rotate_after_bytes`]) therefore applies
+    /// to `put` / `delete` appends exactly as it does on a raw
+    /// [`RecordLog`]. Reads are unaffected: `get` follows the on-disk
+    /// record reference wherever it lives, and a reopen scans every
+    /// segment to rebuild the keydir.
+    pub fn open_with(dir: &Path, options: RecordLogOptions) -> Result<Self> {
+        let log = RecordLog::open_with(dir, options)?;
         let map = rebuild_keydir_lazy(&log)?;
         Ok(Self {
             log,
