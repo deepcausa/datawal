@@ -49,12 +49,21 @@ pub struct RecordRef {
 /// A decoded record returned by [`RecordLog::scan`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Record {
+    /// Record type as stored in the header. `Put` and `Delete` are the
+    /// KV projection's records; `Raw` carries opaque payloads.
     pub record_type: RecordType,
+    /// Transaction id assigned at append time, strictly increasing
+    /// across the whole log.
     pub txid: u64,
+    /// Key bytes. Empty for [`RecordType::Raw`] records.
     pub key: Vec<u8>,
+    /// Payload bytes. Empty for `Delete` tombstones.
     pub payload: Vec<u8>,
+    /// Segment id (matches the on-disk filename).
     pub segment: u32,
+    /// Byte offset of the record header within the segment.
     pub offset: u64,
+    /// Total wire size of the record (header + key + payload + crc).
     pub len: u32,
 }
 

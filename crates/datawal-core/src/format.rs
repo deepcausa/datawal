@@ -140,10 +140,16 @@ pub enum DecodeOutcome {
     /// A complete, CRC-valid record was decoded. `bytes_consumed` is the
     /// total wire size of the record (header + key + payload + crc).
     Ok {
+        /// Decoded record type (always a known [`RecordType`]).
         record_type: RecordType,
+        /// Transaction id from the record header.
         txid: u64,
+        /// Key bytes, owned. Empty for [`RecordType::Raw`] records.
         key: Vec<u8>,
+        /// Payload bytes, owned.
         payload: Vec<u8>,
+        /// Total wire size of the record; the caller advances its offset
+        /// by this much.
         bytes_consumed: u32,
     },
     /// The slice ended mid-record. Caller should treat as truncated tail
@@ -165,12 +171,37 @@ pub enum DecodeOutcome {
 /// Hard errors that abort scanning regardless of position in the file.
 #[derive(Debug)]
 pub enum DecodeError {
-    BadMagic { found: [u8; 4] },
-    UnknownVersion { found: u16 },
-    UnknownRecordType { found: u8 },
-    ReservedFlagsSet { found: u8 },
-    KeyTooLarge { found: u32 },
-    PayloadTooLarge { found: u32 },
+    /// The first four bytes were not the [`MAGIC`] value.
+    BadMagic {
+        /// The magic bytes found on disk.
+        found: [u8; 4],
+    },
+    /// The header version differs from the [`WIRE_VERSION`] this build
+    /// supports.
+    UnknownVersion {
+        /// The version found in the header.
+        found: u16,
+    },
+    /// The record-type byte is not one of the values in [`RecordType`].
+    UnknownRecordType {
+        /// The unknown record-type byte.
+        found: u8,
+    },
+    /// The reserved flags byte was non-zero.
+    ReservedFlagsSet {
+        /// The non-zero flags byte.
+        found: u8,
+    },
+    /// The declared key length exceeds [`MAX_KEY_LEN`].
+    KeyTooLarge {
+        /// The declared key length.
+        found: u32,
+    },
+    /// The declared payload length exceeds [`MAX_PAYLOAD_LEN`].
+    PayloadTooLarge {
+        /// The declared payload length.
+        found: u32,
+    },
 }
 
 impl std::fmt::Display for DecodeError {
