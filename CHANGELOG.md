@@ -8,6 +8,17 @@ and the crate uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 `WIRE_VERSION = 1`, public Rust API additions and small breaking
 changes may still occur within `0.2.x` until `0.3.0`.
 
+## [Unreleased]
+
+### Changed
+
+- `datawal-cli` will be published to crates.io alongside the library
+  from the next release on: the release job publishes `-p datawal`
+  and then `-p datawal-cli`, and the dry-run job verifies both
+  packages. The stale `publish = false` (whose own comment said it
+  should have been lifted at 0.1.4) is gone. `cargo install
+  datawal-cli` will work once the next tag is published.
+
 ## [0.2.0] — 2026-12-12
 
 Additive-only release: no signatures changed, no wire-format change

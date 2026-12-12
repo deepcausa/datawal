@@ -75,7 +75,7 @@ jobs:
           RUSTDOCFLAGS: "-D warnings"
 
   publish-dry-run:
-    name: cargo publish --dry-run (datawal)
+    name: cargo publish --dry-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -93,7 +93,9 @@ jobs:
           key: ${{ runner.os }}-cargo-publish-${{ hashFiles('**/Cargo.lock') }}
 
       - name: cargo publish --dry-run
-        run: cargo publish --dry-run -p datawal
+        run: |
+          cargo publish --dry-run -p datawal
+          cargo publish --dry-run -p datawal-cli
 
   formal:
     name: formal (TLC on RecordLog / KeydirProjection / Compaction / ReadWhileWrite)
@@ -302,8 +304,10 @@ jobs:
             exit 1
           fi
 
-      - name: cargo publish
-        run: cargo publish -p datawal
+      - name: cargo publish (library, then CLI)
+        run: |
+          cargo publish -p datawal
+          cargo publish -p datawal-cli
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
 

@@ -10,11 +10,11 @@ description = "Read-only command-line inspector for datawal stores (scan, get, r
 keywords = ["datawal", "cli", "log", "inspect", "wal"]
 categories = ["command-line-utilities", "filesystem"]
 readme = "README.md"
-# Not published to crates.io yet: `publish = false` is deliberate
-# while the CLI surface is design-reviewed (see the 0.1.x notes). The
-# `datawal` dependency version tracks the workspace version in
+# Published alongside the library since 0.2.0: the release job runs
+# `cargo publish -p datawal` first, then `-p datawal-cli` (the CLI
+# depends on the library version already being on crates.io). The
+# `datawal` dependency version below tracks the workspace version in
 # lockstep — bump both together on every release.
-publish = false
 
 [[bin]]
 name = "datawal"

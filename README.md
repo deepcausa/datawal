@@ -219,7 +219,7 @@ datawal/
 ├── Cargo.toml             # workspace: datawal-core (published as `datawal`) + datawal-cli
 ├── crates/
 │   ├── datawal-core/      # the `datawal` crate: src, tests (incl. the frozen corpus), benches, examples
-│   └── datawal-cli/       # read-only `datawal` inspection binary (not yet on crates.io)
+│   └── datawal-cli/       # read-only `datawal` inspection binary (published with the library)
 ├── formal/                # four TLA+ models + configs, model-checked with TLC in CI
 ├── docs/                  # canon, technical decisions, roadmap, benchmarks, power-loss, related work
 ├── fuzz/                  # cargo-fuzz targets (separate crate, nightly-only)
