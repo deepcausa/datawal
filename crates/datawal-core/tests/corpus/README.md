@@ -19,17 +19,68 @@ opened, so the committed bytes never change.
 | `delete_tombstone/` | `put a=1`, `put b=2`, `put a=3`, `del b`                         | DataWal projection: 1 live key, `a=3`; underlying log has 4 framed records |
 | `compact_to_output/`| output of `compact_to` from a source with deleted/overwritten keys | only 2 Put records (`keep=final`, `other=value`); no tombstones |
 
-## Regenerating
+## Append-only policy (canon decision 21)
 
-Re-run the generator only when the wire format changes intentionally:
+These fixture directories are the bytes that pin the wire-format
+backward-compatibility contract: every release of the same
+`WIRE_VERSION` must keep opening directories written by any prior
+release, with no export/re-import step (docs/canon.md decisions
+18-21). That contract is proven by
+[`tests/backward_compat.rs`](../backward_compat.rs), which reopens
+every fixture below through both `RecordLog::open` and `DataWal::open`.
+
+Because of that, the corpus is **append-only across releases**:
+
+- An existing fixture directory is never mutated, regenerated, renamed
+  or deleted by a later release — not even "with identical bytes".
+  A regenerated directory is indistinguishable from a format break to
+  CI and to anyone reading the repo.
+- A future release may add **new** fixture sets, each in a new
+  directory, optionally stamped with the release that wrote them
+  (see "Stamped sets when cutting a release" below).
+
+## Stamped sets when cutting a release (optional)
+
+When cutting a release you may capture what that release's writer
+produces as a new, stamped fixture set:
 
 ```sh
-cargo run -p datawal-core --example gen_corpus
+cargo run -p datawal --example gen_corpus -- \
+  --stamp <X.Y.Z> crates/datawal-core/tests/corpus-releases/<X.Y.Z>
 ```
 
-This will overwrite the binaries above. After regeneration, **bump
-`WIRE_VERSION`** in `crates/datawal-core/src/format.rs` and update the
-documentation in `docs/canon.md`.
+`--stamp` writes a plain-text `WRITTEN_BY` sidecar (one line, the
+given version string) into each generated fixture directory. The
+`.dwal` bytes are byte-identical to an unstamped run, and the CI
+corpus-drift job compares `*.dwal` SHA-256s only, so sidecars are
+invisible to it.
+
+Write stamped sets **outside** `tests/corpus/` (the suggested
+`tests/corpus-releases/<X.Y.Z>/` tree lives outside the CI
+drift-comparison root, which walks `tests/corpus/` recursively and
+compares against a flat regeneration). Until a test references them,
+stamped sets are documentation artefacts: proof of the exact bytes a
+given release is known to have written.
+
+## Regenerating
+
+The in-tree fixtures above were written by the alpha-era generator and
+are frozen by the append-only policy. **Never regenerate them in
+place** during normal development — that mutates the contract bytes
+(mutating an existing fixture is a wire-format break). For drift
+checking, CI regenerates into a tempdir and compares SHA-256s:
+
+```sh
+cargo run -p datawal --example gen_corpus -- /tmp/corpus-check
+```
+
+Regenerating the in-tree fixtures directly is legitimate only as part
+of an intentional wire-format break, which is a `WIRE_VERSION` bump
+event: **bump `WIRE_VERSION`** in `crates/datawal-core/src/format.rs`,
+ship the migration path required by canon decision 20, and record the
+change in `CHANGELOG.md` and `docs/canon.md`. Even then, prefer adding
+a new stamped set over touching the frozen one — the frozen bytes are
+what prior releases shipped against.
 
 ## Why these fixtures are committed
 
