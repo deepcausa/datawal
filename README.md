@@ -10,8 +10,8 @@ optional last-write-wins `DataWal` KV projection.
 > datawal is a pre-1.0 crate suitable for local recoverable logs where
 > JSONL would otherwise be used, with the documented limits in
 > [`docs/canon.md`](https://github.com/deepcausa/datawal/blob/main/docs/canon.md). It is not a general-purpose
-> database. `0.1.x` may still introduce small breaking changes before
-> `0.2`; the on-disk wire format (`WIRE_VERSION = 1`) is frozen and
+> database. `0.2.x` may still introduce small breaking changes before
+> `0.3`; the on-disk wire format (`WIRE_VERSION = 1`) is frozen and
 > locked by corpus fixtures.
 
 **MSRV:** Rust 1.75.0
@@ -63,8 +63,8 @@ optional last-write-wins `DataWal` KV projection.
 
 **datawal is a pre-1.0 crate suitable for local recoverable logs where
 JSONL would otherwise be used, with documented limits.** It is not a
-general-purpose database. `0.1.x` may still introduce small breaking
-changes before `0.2`; the on-disk wire format (`WIRE_VERSION = 1`) is
+general-purpose database. `0.2.x` may still introduce small breaking
+changes before `0.3`; the on-disk wire format (`WIRE_VERSION = 1`) is
 frozen and locked by corpus fixtures. Every datawal release opens WAL
 directories written by any prior release of the same `WIRE_VERSION`,
 with no export/re-import step, as required by the wire-compatibility
@@ -96,6 +96,8 @@ What is in:
   Call `RecordLog::fsync()` to durabilise (`sync_all` on the active segment
   plus `fsync_dir` on the containing directory).
 - `compact_to(out_dir)` only — no in-place `compact()`.
+- Byte-threshold auto-rotation (`RecordLogOptions::rotate_after_bytes`)
+  and ordinal inspection (`record_count` / `nth`).
 
 What is not in:
 

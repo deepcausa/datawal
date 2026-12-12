@@ -4,8 +4,8 @@ This document records what the **v0.1.0-alpha** release contained as
 the original scope statement, what was deliberately excluded from it,
 and what has shipped since.
 
-The current published version is **`0.1.6`** on crates.io
-(`0.1.0-alpha.1`, `0.1.4`–`0.1.6`). The on-disk wire format
+The current published version is **`0.2.0`** on crates.io
+(`0.1.0-alpha.1`, `0.1.4`–`0.2.0`). The on-disk wire format
 (`WIRE_VERSION = 1`) is frozen and locked by corpus fixtures. The public
 Rust surface listed in `lib.rs` is stable for `0.1.x`.
 
@@ -399,18 +399,18 @@ crates.io (`0.1.6`).
 | Power-loss simulation harness via `dm-flakey`     | `examples/power_loss_{workload,validate}.rs`, `scripts/power_loss_dm_flakey.sh`, `scripts/power_loss_cleanup.sh`, `docs/power-loss-testing.md`, `docs/power-loss-results.md` | #31, PR #35 (v0.1.5) |
 | README rewritten for post-alpha framing           | `README.md` "Durability evidence" section                                   | v0.1.5         |
 | Docs consistency pass + full rustdoc: `0.1.6`     | absolute README links, rustdoc 100% + doctests, package slimmed (fixtures excluded, license texts shipped), CI runs doctests, `just formal` 4/4 models | PR #36 |
+| Auto-rotation, ordinal inspection, compatibility contract: `0.2.0` | `RecordLogOptions` + `open_with`; `record_count`/`nth` + CLI `stats`/`nth`/`--offset`; canon 18–21 + `backward_compat` tests + `gen_corpus --stamp` | issues #33, #34, #37 |
 
 ### Track A — still open
 
-- **Next release (0.1.7): auto-rotation by byte threshold (issue #33)
-  and ordinal inspection (issue #34).** Both are no-wire-format
-  changes; both prioritised with the first embedded consumer in the
-  loop.
-- **Wire-format compatibility contract (issue #37, new)**: a release
-  must open WALs written by any prior release of the same
-  `WIRE_VERSION`. Blocking requirement of the first embedded
-  consumer; folds into `docs/canon.md` plus per-release corpus
-  fixtures.
+- **Delivered in 0.2.0: auto-rotation by byte threshold (issue #33)
+  and ordinal inspection (issue #34).** Both were no-wire-format
+  changes, prioritised with the first embedded consumer in the loop.
+- **Delivered in 0.2.0: wire-format compatibility contract (issue
+  #37)**: a release must open WALs written by any prior release of
+  the same `WIRE_VERSION`. Binding decisions 18–21 in
+  `docs/canon.md`, enforced by `tests/backward_compat.rs` and
+  per-release corpus stamping (`gen_corpus --stamp`).
 - `fdatasync` / configurable `fsync_policy` and group commit (issue
   #9) — parked until real workload measurements justify it (see the
   2026-12 note on the issue).
@@ -444,9 +444,9 @@ that day comes.
 ### Direction
 
 ```text
-Track A continues with the wire-compatibility contract (#37) plus
-auto-rotation (#33) and ordinal inspection (#34) as the next release
-(0.1.7); fsync policy (#9) waits for real workload measurements.
+Track A delivered the wire-compatibility contract (#37) plus
+auto-rotation (#33) and ordinal inspection (#34) in the 0.2.0
+release; fsync policy (#9) waits for real workload measurements.
 Track B (PyO3) is closed as not planned (#6).
 ```
 
@@ -459,11 +459,11 @@ The order is set by the first real consumer (see Priorities below).
 Ranked with the first embedded consumer (a closed-source,
 single-producer workload with boot-critical recovery) in the loop:
 
-1. **#37 — wire-format compatibility contract** (blocking for the
-   consumer): a release must open WALs written by prior releases of
-   the same `WIRE_VERSION`, or ship a documented migration.
-2. **#33 auto-rotation + #34 ordinal inspection** — the next release
-   (0.1.7).
+1. **#37 — wire-format compatibility contract** — **delivered in
+   0.2.0**: binding decisions 18–21 in `docs/canon.md`, enforced by
+   `tests/backward_compat.rs` and `gen_corpus --stamp`.
+2. **#33 auto-rotation + #34 ordinal inspection** — **delivered in
+   0.2.0**.
 3. **#9 fsync policy / group commit** — parked until real workload
    measurements arrive; serialized, apply-dominated commits give
    group commit nothing to amortize today.
@@ -500,9 +500,9 @@ two disagree, the issues win — please open a PR against this section.
 | [#31](https://github.com/deepcausa/datawal/issues/31) Power-loss simulation via Linux device-mapper | Track A | v1 done (0.1.5); v2 open | v1: `dm-flakey` harness shipped in 0.1.5 (PR #35). v2: `dm-log-writes` replay — house-priority credibility work, no direct consumer value. Linux-only, root-only, not CI. See `docs/power-loss-testing.md` + `docs/power-loss-results.md`. |
 | [#19](https://github.com/deepcausa/datawal/issues/19) Multi-producer single-writer `RecordLogWriter` | Track A | closed (not planned) | Closed 2026-12-12: known embedded workloads are single-producer by design. Reopen with a real multi-producer workload. |
 | [#32](https://github.com/deepcausa/datawal/issues/32) `RecordLog::read_at` + stable `RecordRef` encoding | Track A | open (parked) | No current consumer demand (boot recovery is sequential). |
-| [#33](https://github.com/deepcausa/datawal/issues/33) Auto-rotation by byte threshold            | Track A     | open — 0.1.7    | Prioritised. No wire change; the compatibility contract covers multi-segment WALs. |
-| [#34](https://github.com/deepcausa/datawal/issues/34) Ordinal inspection (`record_count`/`nth`) + CLI stats | Track A | open — 0.1.7 | Prioritised. Feeds operational stats surfaces in consumers. |
-| [#37](https://github.com/deepcausa/datawal/issues/37) Wire-format compatibility contract         | contract    | open — top priority | A release must open WALs written by prior releases (same `WIRE_VERSION`). Blocking for the first embedded consumer. |
+| [#33](https://github.com/deepcausa/datawal/issues/33) Auto-rotation by byte threshold            | Track A     | done (0.2.0)    | `RecordLogOptions::rotate_after_bytes`; records never span segments. |
+| [#34](https://github.com/deepcausa/datawal/issues/34) Ordinal inspection (`record_count`/`nth`) + CLI stats | Track A | done (0.2.0) | `record_count` / `nth` + CLI `stats`, `nth`, `scan --offset`. |
+| [#37](https://github.com/deepcausa/datawal/issues/37) Wire-format compatibility contract         | contract    | done (0.2.0)    | Canon decisions 18–21; `tests/backward_compat.rs`; `gen_corpus --stamp`. |
 
 Bodies on GitHub stay authoritative for acceptance criteria and open
 questions. This table only records track, status and the one-line cut.
@@ -552,7 +552,7 @@ Not a commitment. Reshuffled by the 2026-12 priorities; depends on
 what real workloads reveal. Plausible items:
 
 - The wire-format compatibility contract folded into `docs/canon.md`
-  (#37) — the likeliest first 0.2 item.
+  (#37) — **shipped in 0.2.0** (decisions 18–21).
 - Group commit / `fsync_policy` **if** the pending workload
   measurements show fsync dominating (issue #9).
 - `append_batch` for shared-fsync record groups (issue #11) — only
