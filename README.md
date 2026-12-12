@@ -65,7 +65,12 @@ optional last-write-wins `DataWal` KV projection.
 JSONL would otherwise be used, with documented limits.** It is not a
 general-purpose database. `0.1.x` may still introduce small breaking
 changes before `0.2`; the on-disk wire format (`WIRE_VERSION = 1`) is
-frozen and locked by corpus fixtures. See
+frozen and locked by corpus fixtures. Every datawal release opens WAL
+directories written by any prior release of the same `WIRE_VERSION`,
+with no export/re-import step, as required by the wire-compatibility
+decisions in
+[`docs/canon.md`](https://github.com/deepcausa/datawal/blob/main/docs/canon.md).
+See
 [`docs/roadmap.md`](https://github.com/deepcausa/datawal/blob/main/docs/roadmap.md) for the exact release scope.
 
 What is in:
