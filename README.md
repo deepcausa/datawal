@@ -9,7 +9,7 @@ optional last-write-wins `DataWal` KV projection.
 
 > datawal is a pre-1.0 crate suitable for local recoverable logs where
 > JSONL would otherwise be used, with the documented limits in
-> [`docs/canon.md`](docs/canon.md). It is not a general-purpose
+> [`docs/canon.md`](https://github.com/deepcausa/datawal/blob/main/docs/canon.md). It is not a general-purpose
 > database. `0.1.x` may still introduce small breaking changes before
 > `0.2`; the on-disk wire format (`WIRE_VERSION = 1`) is frozen and
 > locked by corpus fixtures.
@@ -66,7 +66,7 @@ JSONL would otherwise be used, with documented limits.** It is not a
 general-purpose database. `0.1.x` may still introduce small breaking
 changes before `0.2`; the on-disk wire format (`WIRE_VERSION = 1`) is
 frozen and locked by corpus fixtures. See
-[`docs/roadmap.md`](docs/roadmap.md) for the exact release scope.
+[`docs/roadmap.md`](https://github.com/deepcausa/datawal/blob/main/docs/roadmap.md) for the exact release scope.
 
 What is in:
 
@@ -127,7 +127,7 @@ MessagePack parsing in the core. Current limits:
 What is **not** limited inside those bounds: the byte composition of
 keys and payloads. Any sequence is legal, including all-zero, all-`0xFF`,
 embedded null bytes, and arbitrary binary blobs. The
-[`roundtrip` fuzz target](fuzz/README.md) exercises this empirically.
+[`roundtrip` fuzz target](https://github.com/deepcausa/datawal/blob/main/fuzz/README.md) exercises this empirically.
 
 ## Quick start
 
@@ -167,7 +167,7 @@ The protocol has been validated at multiple levels:
 
 | Layer               | Evidence                                                                                       |
 | ------------------- | ---------------------------------------------------------------------------------------------- |
-| Specification       | `docs/canon.md`; documented byte layout and limits                                             |
+| Specification       | [`docs/canon.md`](https://github.com/deepcausa/datawal/blob/main/docs/canon.md); documented byte layout and limits |
 | Wire format         | binary corpus fixtures locked by CI                                                            |
 | Formal models       | TLA+ models for `RecordLog`, `KeydirProjection`, `Compaction`, `ReadWhileWrite`                |
 | Parser robustness   | `cargo-fuzz` targets and `proptest` invariants                                                 |
@@ -178,7 +178,8 @@ The protocol has been validated at multiple levels:
 
 **Formal models wording:** model-checked under documented assumptions.
 Not "formally verified". Models do not check the Rust implementation.
-See `formal/README.md` for invariants and how to run TLC.
+See [`formal/README.md`](https://github.com/deepcausa/datawal/blob/main/formal/README.md)
+for invariants and how to run TLC.
 
 ## Durability evidence
 
@@ -194,10 +195,11 @@ DataWal is exercised under several layers of failure-mode testing:
   that routes ext4 over a device-mapper layer, flips the layer to
   `error_writes`, force-unmounts, remounts the layer healthy, reopens
   the store, and validates that the reopened state matches an
-  fsync-ordered oracle. See [`docs/power-loss-testing.md`](docs/power-loss-testing.md)
+  fsync-ordered oracle. See
+  [`docs/power-loss-testing.md`](https://github.com/deepcausa/datawal/blob/main/docs/power-loss-testing.md)
   for the harness contract and prerequisites, and
-  [`docs/power-loss-results.md`](docs/power-loss-results.md) for a
-  sample verified run.
+  [`docs/power-loss-results.md`](https://github.com/deepcausa/datawal/blob/main/docs/power-loss-results.md)
+  for a sample verified run.
 
 This is stricter than process-level crash testing but is not a
 substitute for real power-cut testing on real hardware. DataWal trusts
@@ -207,36 +209,20 @@ the storage stack below it to honor `fsync`.
 
 ```
 datawal/
-├── Cargo.toml             # workspace
+├── Cargo.toml             # workspace: datawal-core (published as `datawal`) + datawal-cli
 ├── crates/
-│   └── datawal-core/
-│       ├── src/
-│       │   ├── lib.rs
-│       │   ├── format.rs           # wire format, encode/decode, CRC, limits
-│       │   ├── segment.rs          # segment naming and listing
-│       │   ├── lock.rs             # fs2 fd-based advisory lock
-│       │   ├── record_log.rs       # RecordLog
-│       │   └── datawal.rs          # DataWal KV
-│       ├── examples/
-│       │   ├── record_log_demo.rs
-│       │   ├── datawal_kv_demo.rs
-│       │   ├── tail_recovery_demo.rs
-│       │   └── gen_corpus.rs       # regenerate tests/corpus/* (run-on-demand)
-│       └── tests/
-│           ├── record_log.rs       # 14 cases
-│           ├── datawal.rs          # 9 cases
-│           ├── integration.rs      # 3 cases
-│           ├── corpus_fixtures.rs  # 11 cases over the frozen corpus
-│           └── corpus/             # binary fixtures, one subdir per fixture
-├── formal/                         # TLA+ models (checked with TLC)
-│   ├── RecordLog.tla
-│   ├── KeydirProjection.tla
-│   ├── Compaction.tla
-│   ├── *.cfg
-│   └── reports/                    # most recent TLC output per model
-├── docs/                           # canon, technical decisions, roadmap, related work
-└── dev/                            # gitignored; internal notes only
+│   ├── datawal-core/      # the `datawal` crate: src, tests (incl. the frozen corpus), benches, examples
+│   └── datawal-cli/       # read-only `datawal` inspection binary (not yet on crates.io)
+├── formal/                # four TLA+ models + configs, model-checked with TLC in CI
+├── docs/                  # canon, technical decisions, roadmap, benchmarks, power-loss, related work
+├── fuzz/                  # cargo-fuzz targets (separate crate, nightly-only)
+├── scripts/               # dm-flakey power-loss harness drivers (Linux, root-only)
+└── justfile               # task runner for the full local validation cycle
 ```
+
+The tree is intentionally coarse — it shows where things live, not every
+file, so it does not rot as files are added. The authoritative listing
+lives in the repository itself.
 
 `safeatomic-rs` is published separately on crates.io and consumed via
 `Cargo.toml`; it is not part of this repository's source tree. See
@@ -254,6 +240,11 @@ cargo run -p datawal --example tail_recovery_demo
 cargo run -p datawal-cli -- --help
 cargo doc --workspace --no-deps
 ```
+
+A [`justfile`](https://github.com/deepcausa/datawal/blob/main/justfile)
+wraps the full local cycle: `just check` (fmt + clippy + tests + doctests
++ bench compile + doc), `just examples`, `just formal`, `just
+corpus-check`, `just bench*`, `just fuzz-*`, and `just cli-*`.
 
 ## Benchmarks
 
@@ -290,10 +281,10 @@ machines mislead more than they help. CI only verifies that the benches
 *compile* (`cargo bench --workspace --no-run`); it does not run them.
 
 For methodology, how to read Criterion output, gotchas (especially around
-fsync), and what is *not* measured, see [`docs/benchmarks.md`](docs/benchmarks.md).
+fsync), and what is *not* measured, see [`docs/benchmarks.md`](https://github.com/deepcausa/datawal/blob/main/docs/benchmarks.md).
 
 For an order-of-magnitude reference run with generic stack description, see
-[`docs/benchmarks/v0.1.4-reference.md`](docs/benchmarks/v0.1.4-reference.md).
+[`docs/benchmarks/v0.1.4-reference.md`](https://github.com/deepcausa/datawal/blob/main/docs/benchmarks/v0.1.4-reference.md).
 
 **fsync benches need a real local disk.** On Linux, `/tmp` is often tmpfs and
 overlayfs / NFS likewise lie about durability — fsync numbers from those
@@ -309,7 +300,8 @@ When `DATAWAL_BENCH_DIR` is unset, benches fall back to the system tempdir.
 ## Fuzzing
 
 A small [`cargo-fuzz`](https://github.com/rust-fuzz/cargo-fuzz) crate
-lives at [`fuzz/`](fuzz/README.md) (outside the workspace, nightly-only).
+lives at [`fuzz/`](https://github.com/deepcausa/datawal/blob/main/fuzz/README.md)
+(outside the workspace, nightly-only).
 Three targets cover the wire-format decoder, segment-level recovery,
 and the `DataWal` put/get roundtrip:
 
@@ -335,7 +327,8 @@ Four small TLA+ models live under `formal/` and are checked with
   concurrent writer progress.
 
 **model-checked under documented assumptions** — not "formally verified",
-does not check the Rust implementation. See `formal/README.md`.
+does not check the Rust implementation. See
+[`formal/README.md`](https://github.com/deepcausa/datawal/blob/main/formal/README.md).
 
 ## Wire-format corpus
 
@@ -346,7 +339,7 @@ v0.1 on-disk format. Regenerate only when the format changes intentionally:
 cargo run -p datawal --example gen_corpus
 ```
 
-See `crates/datawal-core/tests/corpus/README.md`.
+See [`crates/datawal-core/tests/corpus/README.md`](https://github.com/deepcausa/datawal/blob/main/crates/datawal-core/tests/corpus/README.md).
 
 ## Related projects
 
@@ -363,18 +356,18 @@ from them.
 
 ## See also
 
-- `docs/canon.md` — binding decisions and the byte-layout of a record.
-- `docs/technical-decisions.md` — TD-NNN entries documenting choices.
-- `docs/roadmap.md` — current release scope, what is frozen, and the tracked roadmap issues.
-- `formal/README.md` — the TLA+ models and how to run TLC.
+- [`docs/canon.md`](https://github.com/deepcausa/datawal/blob/main/docs/canon.md) — binding decisions and the byte-layout of a record.
+- [`docs/technical-decisions.md`](https://github.com/deepcausa/datawal/blob/main/docs/technical-decisions.md) — TD-NNN entries documenting choices.
+- [`docs/roadmap.md`](https://github.com/deepcausa/datawal/blob/main/docs/roadmap.md) — current release scope, what is frozen, and the tracked roadmap issues.
+- [`formal/README.md`](https://github.com/deepcausa/datawal/blob/main/formal/README.md) — the TLA+ models and how to run TLC.
 
 ## License
 
 Dual-licensed under either of:
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or
+- Apache License, Version 2.0 ([LICENSE-APACHE](https://github.com/deepcausa/datawal/blob/main/LICENSE-APACHE) or
   <http://www.apache.org/licenses/LICENSE-2.0>)
-- MIT License ([LICENSE-MIT](LICENSE-MIT) or
+- MIT License ([LICENSE-MIT](https://github.com/deepcausa/datawal/blob/main/LICENSE-MIT) or
   <http://opensource.org/licenses/MIT>)
 
 at your option.
