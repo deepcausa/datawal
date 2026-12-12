@@ -1,4 +1,4 @@
-//! Wire format for datawal records (v0.1-pre).
+//! Wire format for datawal records (v0.1).
 //!
 //! Each record is a self-contained framed unit:
 //!
@@ -43,10 +43,10 @@ pub const HEADER_LEN: usize = 24;
 /// CRC trailer length.
 pub const CRC_LEN: usize = 4;
 
-/// Hard cap on key length. v0.1-pre rejects anything larger before allocation.
+/// Hard cap on key length. v0.1 rejects anything larger before allocation.
 pub const MAX_KEY_LEN: u32 = 64 * 1024; // 64 KiB
 
-/// Hard cap on payload length. v0.1-pre rejects anything larger before allocation.
+/// Hard cap on payload length. v0.1 rejects anything larger before allocation.
 pub const MAX_PAYLOAD_LEN: u32 = 64 * 1024 * 1024; // 64 MiB
 
 /// Type of a record. Encoded as a single byte in the header.

@@ -3,7 +3,7 @@
 //! See [`crate::format`] for the wire format and [`crate::segment`] for the
 //! on-disk segment naming convention.
 //!
-//! v0.1-pre semantics:
+//! v0.1 semantics:
 //! - Single writer per directory, enforced by an OS-level advisory lock
 //!   on `.lock` (see [`crate::lock`]).
 //! - One active segment file at a time. `rotate()` closes the current one
@@ -72,11 +72,11 @@ pub struct RecoveryReport {
     pub tail_truncated: u32,
     /// Bytes of trailing garbage in the last segment that were skipped.
     pub tail_bytes_discarded: u64,
-    /// Number of mid-stream errors detected. v0.1-pre aborts on the first
+    /// Number of mid-stream errors detected. v0.1 aborts on the first
     /// one, so this is always 0 on success and >0 only if a future variant
     /// switches to lenient mode.
     pub mid_stream_errors: u32,
-    /// Always 0 in v0.1-pre because unknown versions are a hard error.
+    /// Always 0 in v0.1 because unknown versions are a hard error.
     pub unsupported_versions: u32,
     /// Highest txid observed across all replayed records, or 0 if none.
     pub last_txid_seen: u64,
@@ -177,7 +177,7 @@ impl RecordLog {
         let active_size_logical = report.last_segment_logical_size_for(active_id).unwrap_or(0);
         let active_size_on_disk = segment_size(dir, active_id)?;
         // If there is trailing garbage at the end of the active segment, do
-        // **not** physically truncate it in v0.1-pre — that would destroy
+        // **not** physically truncate it in v0.1 — that would destroy
         // bytes without an explicit user request. Document the
         // discrepancy by leaving `active_size` set to the logical end.
         let _ = active_size_on_disk;

@@ -1,6 +1,6 @@
 //! Cooperative directory lock for a `RecordLog`.
 //!
-//! v0.1-pre uses an OS-level advisory lock (POSIX `flock(2)` on Unix,
+//! v0.1 uses an OS-level advisory lock (POSIX `flock(2)` on Unix,
 //! `LockFileEx` on Windows) on the sentinel file `path/.lock`, obtained
 //! through the [`fs2`] crate.
 //!
@@ -18,7 +18,7 @@
 //!   calls on the same directory will see the second one fail fast (it does
 //!   not block). This is what `RecordLog::open` relies on.
 //! - **Local POSIX filesystems only.** Network filesystems (NFS, SMB) may
-//!   not honour `flock` correctly. v0.1-pre assumes a local filesystem.
+//!   not honour `flock` correctly. v0.1 assumes a local filesystem.
 //!
 //! The sentinel file itself is created on first acquire and is left in place
 //! across runs. This is deliberate: the file existence is not the lock.
