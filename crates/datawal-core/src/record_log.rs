@@ -91,6 +91,25 @@ pub struct RecoveryReport {
     pub last_txid_seen: u64,
 }
 
+/// Options for opening a [`RecordLog`].
+///
+/// All fields are optional; `RecordLogOptions::default()` reproduces the
+/// exact behavior of [`RecordLog::open`] (a single active segment that
+/// grows until an explicit [`RecordLog::rotate`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RecordLogOptions {
+    /// Rotate to a fresh segment once the active segment exceeds this
+    /// many bytes. `None` (the default) never auto-rotates.
+    ///
+    /// The threshold is checked at the end of a successful append, so
+    /// the record that crosses it still lands whole in the current
+    /// segment before the rotation happens; records never span segments.
+    /// If the automatic rotation fails, the append returns `Err` and the
+    /// handle is poisoned, but the record that triggered the rotation
+    /// was already written and is recovered on drop + reopen.
+    pub rotate_after_bytes: Option<u64>,
+}
+
 /// Append-only framed record log.
 ///
 /// # Failure model
@@ -113,6 +132,12 @@ pub struct RecoveryReport {
 ///   [`RecordLog::open`]. Reopen uses the standard longest-valid-prefix
 ///   recovery (see invariant 2 in `AGENTS.md`) and will discard any
 ///   partial tail bytes left behind by the failed write.
+///
+/// When byte-threshold auto-rotation is configured (see
+/// [`RecordLogOptions`]), a failed automatic rotation surfaces as an
+/// `Err` from the append call that triggered it. The triggering record
+/// itself was written successfully before the rotation was attempted and
+/// is recovered on drop + reopen; see [`RecordLog::append_record`].
 ///
 /// The crate intentionally does not try to truncate the partial tail or
 /// resync `active_size` on the live handle. Both are forms of mutating
@@ -137,10 +162,18 @@ pub struct RecordLog {
     /// deterministic error; read-only calls remain available. See the
     /// type-level "Failure model" docs for the full contract.
     poisoned: Option<&'static str>,
+    /// Byte threshold for append-driven auto-rotation, or `None` to
+    /// never rotate automatically. See
+    /// [`RecordLogOptions::rotate_after_bytes`].
+    rotate_after_bytes: Option<u64>,
 }
 
 impl RecordLog {
     /// Open (or create) a record log rooted at `dir`.
+    ///
+    /// Equivalent to [`RecordLog::open_with`] with
+    /// `RecordLogOptions::default()`: no automatic rotation. See
+    /// [`RecordLog::open_with`] for the configurable variant.
     ///
     /// Steps:
     /// 1. `mkdir -p dir`.
@@ -170,6 +203,58 @@ impl RecordLog {
     /// # Ok::<(), anyhow::Error>(())
     /// ```
     pub fn open(dir: &Path) -> Result<Self> {
+        Self::open_with(dir, RecordLogOptions::default())
+    }
+
+    /// Open (or create) a record log rooted at `dir` with the given
+    /// options.
+    ///
+    /// Performs the same steps as [`RecordLog::open`] (directory
+    /// creation, lock acquisition, segment discovery, recovery scan,
+    /// active-segment open). The only behavioral difference is
+    /// [`RecordLogOptions::rotate_after_bytes`]:
+    ///
+    /// - The threshold is checked at the end of a successful append;
+    ///   rotation happens once `active_size > rotate_after_bytes`.
+    /// - Rotation is append-driven only: never at open time, even if the
+    ///   active segment already exceeds the threshold.
+    /// - A record larger than the threshold lands whole in the current
+    ///   segment and then triggers rotation; records are never split
+    ///   across segments.
+    /// - If the automatic rotation fails, this returns `Err` and the
+    ///   writer is poisoned (see the type-level "Failure model"). The
+    ///   record that triggered the rotation was appended successfully
+    ///   and is recovered on drop + reopen.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use datawal::{RecordLog, RecordLogOptions};
+    ///
+    /// let tmp = tempfile::tempdir()?;
+    /// let mut log = RecordLog::open_with(
+    ///     tmp.path(),
+    ///     RecordLogOptions {
+    ///         rotate_after_bytes: Some(64),
+    ///     },
+    /// )?;
+    /// // Appending past the threshold rotates to a fresh segment.
+    /// let mut appended: usize = 0;
+    /// while log.active_segment() == 1 {
+    ///     log.append(b"hello world")?;
+    ///     appended += 1;
+    /// }
+    /// assert!(log.active_segment() > 1);
+    /// // Everything is still readable, in append order, across segments.
+    /// let payloads: Vec<Vec<u8>> = log
+    ///     .scan_iter()?
+    ///     .map(|r| r.map(|rec| rec.payload))
+    ///     .collect::<anyhow::Result<_>>()?;
+    /// assert_eq!(payloads.len(), appended);
+    /// assert!(payloads.iter().all(|p| p == b"hello world"));
+    /// # Ok::<(), anyhow::Error>(())
+    /// ```
+    pub fn open_with(dir: &Path, options: RecordLogOptions) -> Result<Self> {
         std::fs::create_dir_all(dir)
             .with_context(|| format!("datawal: create_dir_all {}", dir.display()))?;
 
@@ -225,6 +310,7 @@ impl RecordLog {
             next_txid,
             last_report: Some(report.into_public()),
             poisoned: None,
+            rotate_after_bytes: options.rotate_after_bytes,
         })
     }
 
@@ -326,6 +412,15 @@ impl RecordLog {
     /// Same durability semantics as [`RecordLog::append`]: framed and
     /// recoverable on return, but only durable after a successful
     /// [`RecordLog::fsync`].
+    ///
+    /// When byte-threshold auto-rotation is configured (see
+    /// [`RecordLogOptions::rotate_after_bytes`]), a successful append
+    /// that leaves the active segment over the threshold rotates to a
+    /// fresh segment before returning. If that automatic rotation fails,
+    /// this method returns `Err` and the writer is poisoned, **but the
+    /// record that triggered the rotation was appended successfully**:
+    /// it is intact in the sealed segment and is recovered on drop +
+    /// reopen.
     pub fn append_record(
         &mut self,
         record_type: RecordType,
@@ -374,11 +469,28 @@ impl RecordLog {
             }
         };
 
-        Ok(RecordRef {
+        // RecordRef must point at the segment the record actually landed
+        // in; capture it before the auto-rotation below may advance the
+        // active segment.
+        let record_ref = RecordRef {
             segment: self.active_id,
             offset,
             len,
-        })
+        };
+
+        // Append-driven auto-rotation. The check runs after the write, so
+        // the triggering record lands whole in the current segment even
+        // when it is larger than the threshold; records never span
+        // segments. A rotation failure here poisons the writer inside
+        // `rotate`, and the triggering record stays on disk in the now
+        // sealed segment.
+        if let Some(threshold) = self.rotate_after_bytes {
+            if self.active_size > threshold {
+                self.rotate()?;
+            }
+        }
+
+        Ok(record_ref)
     }
 
     /// Scan every segment in order and return every valid record.
