@@ -46,11 +46,12 @@ A log of choices, not yet a design document. Each entry has a status:
 - Public types reserved at v0.0.1: `RecordLog`, `RecordRef`, `Record`,
   `DataWal`. All non-trivial methods returned `unimplemented!`.
 - Rationale: lock the API names early; defer protocol decisions until
-  the format is understood. v0.1-pre (TD-012) implements them for real.
+  the format is understood. TD-012 implements them for real.
 
 ## TD-006 — Length-prefixed framing with CRC-32C
 - **Status:** accepted
-- Layout (28-byte header + body + 4-byte CRC), see `docs/canon.md` §5.
+- Layout (24-byte header + key + payload + 4-byte CRC — 28 bytes of
+  framing per record), see `docs/canon.md` §5.
 - CRC is CRC-32C (Castagnoli), polynomial `0x1EDC6F41`, via the `crc32c`
   crate. Pinned by a known-vector test in `format.rs` against RFC 3720
   reference values, including a sentinel `assert_ne!` against the
@@ -94,7 +95,7 @@ A log of choices, not yet a design document. Each entry has a status:
 - `RecordLog::fsync` calls `File::sync_all` on the active segment and
   `safeatomic_rs::fsync_dir` on the containing directory, so segment
   creations / rotations are also durable.
-- v0.1-pre does not offer fdatasync, group commit, configurable fsync
+- The 0.1 line does not offer fdatasync, group commit, configurable fsync
   policy, or per-batch atomic commit. Callers that need per-record
   durability must pair every `append` with an `fsync`.
 - Tests: `append_fsync_reopen` in `tests/record_log.rs`; documented

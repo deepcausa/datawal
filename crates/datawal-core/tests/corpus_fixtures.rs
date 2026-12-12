@@ -1,7 +1,7 @@
 //! Wire-format corpus fixture tests.
 //!
 //! Each fixture under `tests/corpus/` is a small, hand-checked snapshot of
-//! the v0.1-pre on-disk format. These tests freeze the wire format: any
+//! the v0.1 on-disk format. These tests freeze the wire format: any
 //! incompatible change to the encoding/decoding must regenerate the
 //! corpus AND bump `WIRE_VERSION`.
 //!

@@ -12,7 +12,7 @@ correctness of the Rust implementation, and the project does not claim
 3. Survive future refactors: any wire-format-breaking change must keep
    the corresponding model checked.
 
-## Models in this release (v0.1-pre)
+## Models in this release (0.1.x)
 
 ### `RecordLog.tla`
 

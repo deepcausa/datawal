@@ -1,6 +1,6 @@
 //! Integration tests for `RecordLog`.
 //!
-//! Covers the 12 cases required by the v0.1-pre spec. Every test uses
+//! Covers the 12 cases required by the v0.1 spec. Every test uses
 //! a fresh `tempfile::tempdir()`; nothing here touches the real
 //! filesystem outside of `TMPDIR`.
 
@@ -108,7 +108,7 @@ fn scan_empty_log_yields_empty() {
 // 5. crc_mismatch_in_payload_returns_error_or_report
 //
 // CRC mismatch in a *closed* (non-tail) segment is a hard error. In
-// v0.1-pre we can only force this case by rotating: that way the
+// v0.1 we can only force this case by rotating: that way the
 // corrupted record is no longer in the active tail segment.
 // ---------------------------------------------------------------------------
 #[test]

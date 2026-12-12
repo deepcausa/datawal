@@ -38,13 +38,14 @@ Binding decisions. These hold until explicitly retracted in this file.
    payload_len  u32  ≤ MAX_PAYLOAD_LEN (64 MiB)
    key          key_len bytes
    payload      payload_len bytes
-   crc          u32  CRC of header_without_crc || key || payload
+   crc          u32  CRC of the 24-byte header || key || payload
    ```
-   Total bytes on disk: `28 + key_len + payload_len`.
+   Total bytes on disk: `28 + key_len + payload_len` — 24 bytes of
+   header plus 4 bytes of CRC trailer per record.
 
 6. **CRC is CRC-32C (Castagnoli).**
-   Polynomial `0x1EDC6F41`, computed over `header_without_crc || key ||
-   payload` via the `crc32c` crate. Pinned by a known-vector test in
+   Polynomial `0x1EDC6F41`, computed over the 24-byte header, key, and
+   payload via the `crc32c` crate. Pinned by a known-vector test in
    `format.rs` against the RFC 3720 reference values, so a silent
    regression to CRC-32 IEEE (or any other polynomial) fails the suite.
    The wire field name `crc32c` matches the algorithm.
@@ -132,7 +133,7 @@ Binding decisions. These hold until explicitly retracted in this file.
     `safeatomic-rs` is a **primitive**, not a WAL: datawal owns
     record framing, CRC, segmentation, and recovery.
 
-## v0.1-pre KV semantics
+## KV semantics
 
 16. **DataWal is last-write-wins, bytes-only.**
     `put(k, v)` and `delete(k)` map directly to `Put` and `Delete`
