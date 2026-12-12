@@ -149,3 +149,47 @@ Binding decisions. These hold until explicitly retracted in this file.
     object per line, `{"key_b64": "...", "value_b64": "..."}`, sorted
     by key for determinism. This is not analytics; it is a transport
     format for downstream tooling.
+
+## Wire compatibility
+
+18. **A datawal release MUST open any WAL directory written by any
+    prior release of the same `WIRE_VERSION`, without an
+    export/re-import step.** `RecordLog::open` and `DataWal::open`
+    must read the older bytes directly; no "upgrade by exporting and
+    re-importing" shim is permitted within one wire version.
+    Motivation: long-lived embedded deployments boot with WALs written
+    by older releases still on disk, and an upgrade that cannot read
+    them strands the deployment's state. The guarantee is proven by
+    `crates/datawal-core/tests/backward_compat.rs`, which reopens
+    every corpus fixture (bytes written by the alpha-era generator)
+    through both public entry points.
+
+19. **A decoder meeting an unsupported `WIRE_VERSION` fails loudly,
+    naming the version found.** The decoder returns
+    `format::DecodeError::UnknownVersion { found }`, whose `Display`
+    prints the version number found on disk alongside the version this
+    build supports. It must never guess, coerce, or partially recover
+    from a record whose version it does not understand. (Already
+    enforced by `format.rs`; recorded here as binding canon.)
+
+20. **A `WIRE_VERSION` bump MUST ship with a documented migration
+    path that reads the old format.** Any release that bumps
+    `WIRE_VERSION` must document — in `CHANGELOG.md` and
+    `docs/technical-decisions.md` — how directories written under the
+    previous version are read: either the new build retains a reader
+    for the old version, or a supported tool converts old directories
+    before the new build opens them. A bump that simply refuses to
+    open old directories, with no documented path forward, violates
+    the spirit of decision 18 and is not accepted.
+
+21. **Corpus fixtures are append-only across releases.** Existing
+    fixture directories under `crates/datawal-core/tests/corpus/` are
+    never mutated, regenerated, or deleted by a later release — they
+    are the bytes that pin decisions 18 and 19. A future release may
+    add new fixture sets, each in a **new** directory, optionally
+    stamped with the release that wrote them via
+    `gen_corpus --stamp <X.Y.Z>` (which records a plain-text
+    `WRITTEN_BY` sidecar per fixture directory without altering the
+    `.dwal` bytes). See
+    `crates/datawal-core/tests/corpus/README.md` for the release-time
+    procedure.

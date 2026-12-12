@@ -40,6 +40,15 @@ and requires a `WIRE_VERSION` bump + an entry in `CHANGELOG.md` and
    `crates/datawal-core/tests/corpus/` lock the bytes against drift;
    the `corpus` CI job re-generates them on each run and compares
    SHA-256s. **Mutating an existing fixture is a wire-format break.**
+   The corpus is **append-only across releases**: an existing fixture
+   directory is never mutated, regenerated, or deleted; later releases
+   may only add new fixture sets in new directories, optionally
+   stamped with `gen_corpus --stamp <X.Y.Z>` (a `WRITTEN_BY` sidecar
+   naming the writing release; `.dwal` bytes unaffected). Every
+   release must keep opening WAL directories written by prior
+   releases of the same `WIRE_VERSION` — see `docs/canon.md`
+   § "Wire compatibility" (decisions 18-21); `tests/backward_compat.rs`
+   proves it.
 2. **Recovery is defined as the longest valid prefix.** A truncated
    tail is reported via `RecoveryReport` but is **not** an error. A
    CRC mismatch in a sealed (non-active) segment **is** a hard
