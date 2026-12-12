@@ -1,0 +1,14 @@
+version: 2
+updates:
+  # Keep the GitHub Actions workflow references current. Tag-based
+  # references are used in this repo; dependabot bumps the tags in one
+  # grouped PR per week. (The Node.js 20 deprecation on the runners is
+  # exactly the class this file exists to keep ahead of.)
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    groups:
+      actions:
+        patterns: ["*"]
