@@ -7,6 +7,10 @@ rust-version.workspace = true
 repository.workspace = true
 homepage.workspace = true
 readme = "README.md"
+# Search vectors for crates.io (max 5 keywords; categories must be
+# valid crates.io slugs).
+keywords = ["wal", "append-only", "key-value", "log", "recovery"]
+categories = ["database-implementations", "filesystem"]
 # Soak-driver workloads (~2.2 MB) are dev-only: they feed `cargo run
 # --example soak` from a repository checkout. Excluding them keeps the
 # published crate small. The wire-format corpus under tests/corpus/

@@ -162,7 +162,7 @@ fuzz/                            # cargo-fuzz crate (outside workspace, nightly-
 scripts/                         # dm-flakey power-loss drivers, soak runner
 justfile                         # fmt/check/test/bench/formal/fuzz/corpus/cli recipes
 .github/workflows/ci.yml         # rust matrix + fuzz build + dry-run + formal + corpus + release
-LICENSE LICENSE-MIT LICENSE-APACHE
+LICENSE-APACHE LICENSE-MIT  # dual-license (bare LICENSE summary removed: confused GitHub's detector)
 README.md AGENTS.md CHANGELOG.md
 ```
 
