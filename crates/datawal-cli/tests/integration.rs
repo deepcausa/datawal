@@ -121,6 +121,74 @@ fn scan_human_form_is_one_line_per_record() {
         .stdout(predicate::str::contains("type=PUT").count(2));
 }
 
+#[test]
+fn scan_offset_skips_first_n_records() {
+    let tmp = TempDir::new().unwrap();
+    populate_raw(tmp.path(), &[b"r0", b"r1", b"r2", b"r3", b"r4"]);
+
+    let out = bin()
+        .args(["--json", "scan", "--offset", "2"])
+        .arg(tmp.path())
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+
+    let lines = parse_json_lines(&out);
+    assert_eq!(lines.len(), 3);
+    assert_eq!(
+        lines[0]["payload_base64"],
+        serde_json::Value::String(B64.encode(b"r2"))
+    );
+    assert_eq!(
+        lines[2]["payload_base64"],
+        serde_json::Value::String(B64.encode(b"r4"))
+    );
+}
+
+#[test]
+fn scan_offset_pages_with_limit() {
+    let tmp = TempDir::new().unwrap();
+    populate_raw(tmp.path(), &[b"r0", b"r1", b"r2", b"r3", b"r4", b"r5"]);
+
+    let out = bin()
+        .args(["--json", "scan", "--offset", "2", "--limit", "2"])
+        .arg(tmp.path())
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+
+    let lines = parse_json_lines(&out);
+    assert_eq!(lines.len(), 2);
+    assert_eq!(
+        lines[0]["payload_base64"],
+        serde_json::Value::String(B64.encode(b"r2"))
+    );
+    assert_eq!(
+        lines[1]["payload_base64"],
+        serde_json::Value::String(B64.encode(b"r3"))
+    );
+}
+
+#[test]
+fn scan_offset_zero_is_default() {
+    let tmp = TempDir::new().unwrap();
+    populate_raw(tmp.path(), &[b"r0", b"r1"]);
+
+    let out = bin()
+        .args(["--json", "scan", "--offset", "0"])
+        .arg(tmp.path())
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    assert_eq!(parse_json_lines(&out).len(), 2);
+}
+
 // -----------------------------------------------------------------
 // get
 // -----------------------------------------------------------------
@@ -781,4 +849,236 @@ fn check_detects_tail_truncation() {
     assert_eq!(v["keys_checked"], 2);
     assert!(v["tail_truncated"].as_u64().unwrap() >= 1);
     assert!(v["tail_bytes_discarded"].as_u64().unwrap() >= 1);
+}
+
+// -----------------------------------------------------------------
+// stats
+// -----------------------------------------------------------------
+
+#[test]
+fn stats_clean_store_emits_counts() {
+    let tmp = TempDir::new().unwrap();
+    populate_kv(
+        tmp.path(),
+        &[(b"a", b"1"), (b"b", b"2"), (b"c", b"3"), (b"d", b"4")],
+    );
+
+    let out = bin()
+        .args(["--json", "stats"])
+        .arg(tmp.path())
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+
+    let v: Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(v["schema"], "datawal.cli.v1");
+    assert_eq!(v["kind"], "stats");
+    assert_eq!(v["record_count"], 4);
+    assert_eq!(v["segment_count"], 1);
+    assert_eq!(v["records_replayed"], 4);
+    assert_eq!(v["tail_truncated"], 0);
+    assert_eq!(v["tail_bytes_discarded"], 0);
+}
+
+#[test]
+fn stats_empty_store_reports_zero() {
+    let tmp = TempDir::new().unwrap();
+    let dir = tmp.path().join("fresh");
+
+    let out = bin()
+        .args(["--json", "stats"])
+        .arg(&dir)
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+
+    let v: Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(v["kind"], "stats");
+    assert_eq!(v["record_count"], 0);
+    assert_eq!(v["segment_count"], 1);
+}
+
+#[test]
+fn stats_human_form_aligns_labels() {
+    let tmp = TempDir::new().unwrap();
+    populate_raw(tmp.path(), &[b"x", b"y", b"z"]);
+
+    let out = bin()
+        .args(["stats"])
+        .arg(tmp.path())
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let s = std::str::from_utf8(&out).unwrap();
+    assert!(s.contains("kind:                stats"));
+    assert!(s.contains("record_count:        3"));
+    assert!(s.contains("segment_count:       1"));
+}
+
+#[test]
+fn stats_counts_records_across_segments() {
+    let tmp = TempDir::new().unwrap();
+    {
+        let mut log = RecordLog::open(tmp.path()).unwrap();
+        log.append(b"seg1-a").unwrap();
+        log.append(b"seg1-b").unwrap();
+        log.rotate().unwrap();
+        log.append(b"seg2-a").unwrap();
+        log.append(b"seg2-b").unwrap();
+        log.append(b"seg2-c").unwrap();
+        log.fsync().unwrap();
+    }
+
+    let out = bin()
+        .args(["--json", "stats"])
+        .arg(tmp.path())
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+
+    let v: Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(v["record_count"], 5);
+    assert_eq!(v["segment_count"], 2);
+}
+
+#[test]
+fn stats_detects_tail_truncation() {
+    let tmp = TempDir::new().unwrap();
+    populate_kv(tmp.path(), &[(b"k1", b"v1"), (b"k2", b"v2")]);
+
+    let mut segments: Vec<_> = std::fs::read_dir(tmp.path())
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| p.extension().map(|x| x == "dwal").unwrap_or(false))
+        .collect();
+    segments.sort();
+    let active = segments.last().expect("at least one segment file").clone();
+
+    use std::io::Write;
+    let mut f = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&active)
+        .unwrap();
+    f.write_all(&[0xAB; 8]).unwrap();
+    f.sync_all().unwrap();
+    drop(f);
+
+    let out = bin()
+        .args(["--json", "stats"])
+        .arg(tmp.path())
+        .assert()
+        .code(2)
+        .get_output()
+        .stdout
+        .clone();
+
+    let v: Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(v["kind"], "stats");
+    assert!(v["tail_truncated"].as_u64().unwrap() >= 1);
+}
+
+// -----------------------------------------------------------------
+// nth
+// -----------------------------------------------------------------
+
+#[test]
+fn nth_emits_scan_record_format_on_hit() {
+    let tmp = TempDir::new().unwrap();
+    populate_raw(tmp.path(), &[b"first", b"second", b"third"]);
+
+    let out = bin()
+        .args(["--json", "nth"])
+        .arg(tmp.path())
+        .arg("1")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let v: Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(v["schema"], "datawal.cli.v1");
+    assert_eq!(v["kind"], "record");
+    assert_eq!(v["record_type"], "Raw");
+    assert_eq!(v["payload_base64"], B64.encode(b"second"));
+    assert_eq!(v["txid"], 2);
+}
+
+#[test]
+fn nth_human_form_matches_scan_line() {
+    let tmp = TempDir::new().unwrap();
+    populate_raw(tmp.path(), &[b"alpha", b"beta"]);
+
+    bin()
+        .args(["nth"])
+        .arg(tmp.path())
+        .arg("0")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("type=RAW"))
+        .stdout(predicate::str::contains("payload=alpha"));
+}
+
+#[test]
+fn nth_positional_across_segments() {
+    let tmp = TempDir::new().unwrap();
+    {
+        let mut log = RecordLog::open(tmp.path()).unwrap();
+        log.append(b"seg1-a").unwrap();
+        log.append(b"seg1-b").unwrap();
+        log.rotate().unwrap();
+        log.append(b"seg2-a").unwrap();
+        log.fsync().unwrap();
+    }
+
+    // Positions are global across segments: index 2 is seg2-a.
+    let out = bin()
+        .args(["--json", "nth"])
+        .arg(tmp.path())
+        .arg("2")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let v: Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(v["kind"], "record");
+    assert_eq!(v["payload_base64"], B64.encode(b"seg2-a"));
+    assert_eq!(v["segment"], 2);
+}
+
+#[test]
+fn nth_out_of_range_exits_2() {
+    let tmp = TempDir::new().unwrap();
+    populate_raw(tmp.path(), &[b"only"]);
+
+    let out = bin()
+        .args(["--json", "nth"])
+        .arg(tmp.path())
+        .arg("1")
+        .assert()
+        .code(2)
+        .get_output()
+        .stdout
+        .clone();
+    let v: Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(v["kind"], "nth_miss");
+    assert_eq!(v["index"], 1);
+
+    // Human form diagnostics go to stderr.
+    bin()
+        .args(["nth"])
+        .arg(tmp.path())
+        .arg("7")
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("out of range"));
 }
